@@ -1,22 +1,20 @@
-import { createClient } from "@supabase/supabase-js";
-import { withRetentionRunLog } from "../../../../lib/retention-run-log.mjs";
-import { timingSafeEqual } from "node:crypto";
 import { inspectStorageReferences } from "../../../../lib/invitation-storage-references";
 import { cleanupFailureCategory } from "../../../../lib/storage-cleanup-diagnostics";
 import { hasInvitationScopedUpload } from "../../../../lib/invitation-storage-cleanup-scope";
-import { runScopedStorageCleanup } from "../../../../lib/scoped-invitation-storage-worker.mjs";
+import { createClient } from "@supabase/supabase-js";
+import { withRetentionRunLog } from "../../../../lib/retention-run-log.mjs";
+import { timingSafeEqual } from "node:crypto";
+import { countPhotoCleanupStatuses, runScopedStorageCleanup } from "../../../../lib/scoped-invitation-storage-worker.mjs";
 import { retentionTestScope } from "../../../../lib/retention-test-scope.mjs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Intentionally read-only. Reference inspection is not an atomic deletion
-// authorization: concurrent writers can create new references after the scan.
-function authorized(request) {
+function authorized(request, cronOnly = false) {
   const authorization = Buffer.from(request.headers.get("authorization") || "");
   // Keep Vercel Cron authentication unchanged. A separate secret permits
   // manual, event-scoped verification without rotating the shared CRON_SECRET.
-  const secrets = [process.env.CRON_SECRET, process.env.RETENTION_STORAGE_TEST_SECRET];
+  const secrets = cronOnly ? [process.env.CRON_SECRET] : [process.env.CRON_SECRET, process.env.RETENTION_STORAGE_TEST_SECRET];
   return secrets.some((secret) => {
     if (!secret) return false;
     const expected = Buffer.from(`Bearer ${secret}`);
@@ -33,7 +31,7 @@ async function handleRetentionRequest(request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return Response.json({ error: "Configuration missing" }, { status: 503 });
-  const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false }, global: { fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(3000)]) : AbortSignal.timeout(3000) }) } });
   const report = { mode: "dry-run", scanned: 0, referenced: 0, unreferenced: 0, scopedUnreferenced: 0, inFlight: 0, staleReservations: 0, priorErrors: 0, retries: 0, totals: { pending: 0, retry: 0, failed: 0, done: 0 }, failedJobs: [], errors: [], removed: 0 };
   try {
     if (testEventId && process.env.RETENTION_STORAGE_DELETE_ENABLED === "true") {
@@ -54,6 +52,7 @@ async function handleRetentionRequest(request) {
       if (!validEventId && process.env.RETENTION_STORAGE_GLOBAL_ENABLED !== "true") {
         return Response.json({ error: "Global Storage cleanup not enabled" }, { status: 503 });
       }
+      if (!validEventId && !authorized(request, true)) return Response.json({ error: "Unauthorized" }, { status: 401 });
       return Response.json(await runScopedStorageCleanup(db, validEventId ? eventId : null), { headers: { "Cache-Control": "no-store" } });
     }
     if (testEventId) return Response.json({ mode: "disabled", removed: 0 });
@@ -63,7 +62,7 @@ async function handleRetentionRequest(request) {
       const { count, error: countError } = await db
         .from("invitation_storage_cleanup_jobs")
         .select("id", { count: "exact", head: true })
-        .eq("status", status);
+        .eq("bucket", "invitation-photos").eq("status", status);
       if (countError || !Number.isInteger(count)) {
         throw new Error("Storage cleanup status count failed");
       }
@@ -74,7 +73,7 @@ async function handleRetentionRequest(request) {
     const { data: failedJobs, error: failedError } = await db
       .from("invitation_storage_cleanup_jobs")
       .select("id,bucket,attempts,last_error,updated_at")
-      .eq("status", "failed")
+      .eq("bucket", "invitation-photos").eq("status", "failed")
       .order("updated_at", { ascending: false })
       .limit(20);
     if (failedError || !Array.isArray(failedJobs)) {
@@ -91,7 +90,7 @@ async function handleRetentionRequest(request) {
     }));
     const { data: jobs, error } = await db.from("invitation_storage_cleanup_jobs")
       .select("id,event_id,owner_id,bucket,storage_path,status,attempts,last_error,next_attempt_at")
-      .in("status", ["pending", "retry"])
+      .eq("bucket", "invitation-photos").in("status", ["pending", "retry"])
       .lte("next_attempt_at", new Date().toISOString())
       .order("id", { ascending: true }).limit(20);
     if (error) throw error;
@@ -100,7 +99,7 @@ async function handleRetentionRequest(request) {
       if (job.status === "retry") report.retries++;
       if (job.last_error) report.priorErrors++;
       try {
-        if (!["invitation-photos", "invitation-bgm"].includes(job.bucket) ||
+        if (job.bucket !== "invitation-photos" ||
             typeof job.storage_path !== "string" ||
             !job.storage_path.startsWith(job.owner_id + "/")) {
           throw new Error("Invalid object ownership");
@@ -124,7 +123,7 @@ async function handleRetentionRequest(request) {
             (!reservation.created_at || !Number.isFinite(Date.parse(reservation.created_at)) ||
               Date.parse(reservation.created_at) < staleBefore)
           )) report.staleReservations++;
-          // Stale reservations still block cleanup: age is diagnostic, not permission.
+          // This branch reports reservation age only. The photo claim RPC checks the fenced namespace.
           continue;
         }
         const result = await inspectStorageReferences(db, {
@@ -139,7 +138,12 @@ async function handleRetentionRequest(request) {
         report.errors.push({ id: job.id, category: cleanupFailureCategory(String(err.message || err)) });
       }
     }
-    return Response.json(report, { headers: { "Cache-Control": "no-store" } });
+    const counts = await countPhotoCleanupStatuses(db);
+    const auditHolds = await db.rpc("count_unqueued_invitation_photo_holds", { p_since: null, p_event: null });
+    return Response.json({ ...report,
+      photoPendingTotal: counts.pending, photoRetryTotal: counts.retry,
+      photoFailedTotal: counts.failed, photoReviewTotal: auditHolds.error ? null : counts.held + (Number(auditHolds.data) || 0),
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("Storage cleanup inspection failed", err);
     return Response.json({ error: "Storage cleanup inspection failed" }, { status: 500 });

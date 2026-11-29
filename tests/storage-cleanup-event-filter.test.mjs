@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { processScopedStorageJob, runScopedStorageCleanup } from "../lib/scoped-invitation-storage-worker.mjs";
+import { countInvitationFolderPhotos, processScopedStorageJob, runScopedStorageCleanup } from "../lib/scoped-invitation-storage-worker.mjs";
 
 const target = "a527a271-5fac-4bb8-b3a4-cf6ed7a44e8c";
 const other = "11111111-1111-4111-8111-111111111111";
 
-function fakeDb() {
-  const jobs = [{ id: 1, event_id: target }, { id: 2, event_id: other }];
+function fakeDb(rows = [{ id: 1, event_id: target }, { id: 2, event_id: other }, { id: 3, event_id: target, bucket: "invitation-bgm" }]) {
+  const jobs = rows
+    .map(job => ({ bucket: "invitation-photos", status: "pending", ...job }));
   const state = { filters: [], claims: [], removals: [] };
   const query = {
     select() { return this; },
     or() { return this; },
     in() { return this; },
+    like() { return this; },
     lte() { return this; },
     order() { return this; },
     limit() { return this; },
@@ -22,11 +24,15 @@ function fakeDb() {
       return this;
     },
     maybeSingle() { return Promise.resolve({ data: jobs.find(j => this.conditions.every(([k,v]) => j[k] === v)) || null, error: null }); },
-    then(resolve, reject) { return Promise.resolve({ data: jobs.filter(j => this.conditions.every(([k,v]) => j[k] === v)), error: null }).then(resolve, reject); },
+    then(resolve, reject) {
+      const data = jobs.filter(j => this.conditions.every(([k,v]) => j[k] === v));
+      return Promise.resolve({ data, count: data.length, error: null }).then(resolve, reject);
+    },
   };
   const db = {
     from(name) { assert.equal(name, "invitation_storage_cleanup_jobs"); return { ...query, conditions: [] }; },
     async rpc(name, args) {
+      if (name === "count_unqueued_invitation_photo_holds") return { data: 0 };
       if (name === "claim_scoped_invitation_storage_cleanup") {
         state.claims.push(args.p_job_id);
         return { data: [{ bucket: "invitation-photos", storage_path: "test.jpg", attempt: 1 }], error: null };
@@ -51,6 +57,35 @@ test("event-scoped worker only claims jobs belonging to the selected event", asy
   assert.ok(state.filters.filter(([key]) => key === "event_id").every(([,value]) => value === target));
   assert.deepEqual(state.claims, [1]);
   assert.equal(result.removed, 1);
+});
+
+test("a scoped run can process more than ten photos and leaves them queued once its deadline expires", async () => {
+  const rows = Array.from({ length: 13 }, (_, i) => ({ id: i + 1, event_id: target }));
+  const deferred = fakeDb(rows);
+  const unfinished = await runScopedStorageCleanup(deferred.db, target, { deadline: 0 });
+  assert.equal(unfinished.truncated, true);
+  assert.deepEqual(deferred.state.claims, []);
+  const ready = fakeDb(rows);
+  const finished = await runScopedStorageCleanup(ready.db, target);
+  assert.equal(finished.removed, 13);
+  assert.deepEqual(ready.state.claims, rows.map(row => row.id));
+});
+
+test("folder verification paginates and descends without crossing event scope", async () => {
+  const calls = [];
+  const prefix = "owner/photo/" + target;
+  const bucket = {
+    async list(path, { offset }) {
+      calls.push([path, offset]);
+      if (path === prefix && offset === 0) return { data: Array.from({ length: 100 }, () => ({ id: "object" })) };
+      if (path === prefix) return { data: [{ name: "nested", id: null }] };
+      if (path === prefix + "/nested") return { data: [{ id: "child" }] };
+      return { data: [] };
+    },
+  };
+  assert.equal(await countInvitationFolderPhotos(bucket, "owner", target), 101);
+  assert.ok(calls.some(([path, offset]) => path === prefix && offset === 100));
+  assert.ok(calls.every(([path]) => path.includes("/" + target)));
 });
 
 test("photo cleanup requires an explicit missing-object response before settling success", async () => {

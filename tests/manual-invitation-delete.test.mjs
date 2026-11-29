@@ -10,7 +10,7 @@ const slug = "invite-fixture";
 const owner = "signed-in-owner";
 const serverKey = "fixture-server-credential";
 
-function fixture({ eventOwner = owner, key = serverKey, rpcError = null } = {}) {
+function fixture({ eventOwner = owner, key = serverKey, rpcError = null, photoStatus } = {}) {
   const calls = [];
   const logs = [];
   let clients = 0;
@@ -21,7 +21,14 @@ function fixture({ eventOwner = owner, key = serverKey, rpcError = null } = {}) 
     PRIVACY_VERSION: "privacy",
     json: (body, status = 200) => Response.json(body, { status }),
     process: { env: { NEXT_PUBLIC_SUPABASE_URL: "https://fixture.test", SUPABASE_SERVICE_ROLE_KEY: key } },
-    console: { error: (...args) => logs.push(args) },
+    console: { error: (...args) => logs.push(args), warn: (...args) => logs.push(args) },
+    async runScopedStorageCleanup(_client, eventId, { deadline }) {
+      calls.push("immediate-photos");
+      assert.equal(eventId, "event-id");
+      assert.ok(deadline > Date.now());
+      if (photoStatus === "throw") throw new Error("Storage temporarily unavailable");
+      return { photoCleanup: [{ status: photoStatus }] };
+    },
     createClient(_url, credential, options) {
       assert.equal(credential, serverKey);
       assert.equal(options.auth.persistSession, false);
@@ -53,7 +60,7 @@ function fixture({ eventOwner = owner, key = serverKey, rpcError = null } = {}) 
         assert.equal(args.p_event, "event-id");
         assert.equal(args.p_owner, owner);
         assert.equal(args.p_expected_updated_at, "revision");
-        return { data: rpcError ? null : { queued: 1, held: 0 }, error: rpcError };
+        return { data: rpcError ? null : { queued: 1, held: 0, ...(photoStatus ? {photo_only:true} : {}) }, error: rpcError };
       } };
     },
   });
@@ -61,6 +68,16 @@ function fixture({ eventOwner = owner, key = serverKey, rpcError = null } = {}) 
     method: "DELETE", headers: { authorization: "Bearer user-jwt" },
   })) };
 }
+
+test("manual deletion immediately reuses the scoped worker and preserves queued work on failure", async () => {
+  for (const [photoStatus, pending] of [["verified_zero",false],["no_photos",false],["retry",true],["throw",true]]) {
+    const f=fixture({photoStatus});
+    const response=await f.run();
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).cleanupPending,pending);
+    assert.deepEqual(f.calls.slice(-2),["rpc","immediate-photos"]);
+  }
+});
 
 test("owner deletion uses a separate RPC client after login, consent and ownership checks", async () => {
   const f = fixture();

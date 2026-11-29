@@ -5,10 +5,10 @@ import { runInNewContext } from "node:vm";
 import { timingSafeEqual } from "node:crypto";
 
 const source = readFileSync(new URL("../app/api/retention/storage-cleanup/route.js", import.meta.url), "utf8");
-const match = source.match(/function authorized\(request\) \{([\s\S]*?)\n\}/);
+const match = source.match(/function authorized\(request, cronOnly = false\) \{([\s\S]*?)\n\}/);
 assert.ok(match, "Storage cleanup authorization function exists");
 const authorized = runInNewContext(
-  `(function authorized(request) {${match[1]}\n})`,
+  `(function authorized(request, cronOnly = false) {${match[1]}\n})`,
   { process, Buffer, timingSafeEqual }
 );
 function request(token) {
@@ -23,6 +23,7 @@ test("separate test secret is accepted", () => {
   process.env.CRON_SECRET = "cron-test-123";
   process.env.RETENTION_STORAGE_TEST_SECRET = "separate-test-456";
   assert.equal(authorized(request("separate-test-456")), true);
+  assert.equal(authorized(request("separate-test-456"), true), false);
 });
 test("invalid and missing credentials are rejected", () => {
   process.env.CRON_SECRET = "cron-test-123";
