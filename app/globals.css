@@ -2934,7 +2934,11 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-growth-timeline-list{position:relative;max-width:500px;margin:0 auto;padding:3px 0}
 .dd-growth-timeline-list:before{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:currentColor;opacity:.14;transform:translateX(-.5px)}
 .dd-growth-timeline-item{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr);align-items:center;margin:0 0 20px;text-align:left}
-.dd-growth-timeline-item:last-child{margin-bottom:0}
+.dd-growth-timeline-item:last-of-type{margin-bottom:0}
+
+.dd-growth-timeline-clipart{position:absolute;top:0;left:50%;z-index:3;display:grid;place-items:center;width:52px;height:52px;pointer-events:none;transform:translate(-50%,-50%);opacity:0;font-size:29px;line-height:1;transition:top .5s cubic-bezier(.2,.75,.25,1),opacity .18s ease}
+.dd-growth-timeline-clipart img{display:block;width:100%;height:100%;object-fit:contain}
+@media(prefers-reduced-motion:reduce){.dd-growth-timeline-clipart{transition:none}}
 .dd-growth-timeline-item:nth-child(odd) .dd-growth-timeline-card{grid-column:1}
 .dd-growth-timeline-item:nth-child(odd) .dd-growth-timeline-copy{grid-column:3}
 .dd-growth-timeline-item:nth-child(even) .dd-growth-timeline-card{grid-column:3}

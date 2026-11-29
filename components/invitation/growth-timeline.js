@@ -1,3 +1,6 @@
+import { normalizeTimelineClipart } from "../../lib/timeline-clipart";
+import TimelineMovingClipart from "./timeline-moving-clipart";
+
 export default function GrowthTimeline({ invitation, eventKind, eventTypeConfig }) {
   const setting = eventTypeConfig?.fields?.timeline;
   if (eventKind !== "first_birthday" || setting?.state === "none") return null;
@@ -6,6 +9,7 @@ export default function GrowthTimeline({ invitation, eventKind, eventTypeConfig 
     ? invitation.timelineItems.filter((item) => item && (item.photoUrl || item.date || item.text)).slice(0, 6)
     : [];
   if (!items.length) return null;
+  const clipart = normalizeTimelineClipart(invitation.timelineMovingClipart);
 
   return <section className="dd-growth-timeline" aria-labelledby="dd-growth-timeline-title">
     <header className="dd-growth-timeline-heading">
@@ -23,6 +27,7 @@ export default function GrowthTimeline({ invitation, eventKind, eventTypeConfig 
           {item.text && <p>{item.text}</p>}
         </div>
       </article>)}
+      {clipart !== "none" && <TimelineMovingClipart key={clipart} clipart={clipart} milestoneIds={JSON.stringify(items.map(item => item.id ?? null))} />}
     </div>
   </section>;
 }
