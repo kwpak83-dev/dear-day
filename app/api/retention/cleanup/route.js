@@ -8,8 +8,6 @@ import { reportExpiredInvitationPhotos } from "../../../../lib/scoped-invitation
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const PHOTO = "invitation-photos";
-const BGM = "invitation-bgm";
-const buckets = [PHOTO, BGM];
 
 function authorized(request) {
   const secret = process.env.CRON_SECRET;
@@ -20,11 +18,11 @@ function authorized(request) {
 }
 function collect(value, url, owner, result = new Map()) {
   if (typeof value === "string") {
-    if (value.startsWith(owner + "/") && value.endsWith(".mp3")) result.set(BGM + ":" + value, { bucket: BGM, storage_path: value });
     try {
       const u = new URL(value);
       const base = new URL(url);
-      if (u.origin === base.origin) for (const bucket of buckets) {
+      if (u.origin === base.origin) {
+        const bucket = PHOTO;
         const prefix = `/storage/v1/object/public/${bucket}/`;
         if (u.pathname.startsWith(prefix)) {
           const path = decodeURIComponent(u.pathname.slice(prefix.length));

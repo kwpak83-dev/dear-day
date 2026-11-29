@@ -28,7 +28,7 @@ export async function GET(request) {
   try{
     const offset=(page-1)*20;
     const auditBase=(columns,options)=>{let q=db.from("invitation_deletion_audit").select(columns,options);if(since)q=q.gte("recorded_at",since);if(search)q=q.eq("event_id",search);return q;};
-    const jobBase=(columns,options)=>{let q=db.from("invitation_storage_cleanup_jobs").select(columns,options);if(since)q=q.gte("updated_at",since);if(search)q=q.eq("event_id",search);return q;};
+    const jobBase=(columns,options)=>{let q=db.from("invitation_storage_cleanup_jobs").select(columns,options).eq("bucket","invitation-photos");if(since)q=q.gte("updated_at",since);if(search)q=q.eq("event_id",search);return q;};
     // Count before paging: PostgREST returns 416 for a range beyond the last row.
     const [auditCountResult,jobCountResult]=await Promise.all([
       auditBase("id",{count:"exact",head:true}),
@@ -45,14 +45,21 @@ export async function GET(request) {
     if(a.error)throw Object.assign(new Error("audit query failed"),{queryStage:"audit",dbCode:a.error.code,dbMessage:a.error.message});
     if(j.error)throw Object.assign(new Error("storage jobs query failed"),{queryStage:"storage-jobs",dbCode:j.error.code,dbMessage:j.error.message});
     const counts={};
-    for(const status of ["pending","retry","done","failed"]){
-      let q=db.from("invitation_storage_cleanup_jobs").select("id",{count:"exact",head:true}).eq("status",status);
-      if(since)q=q.gte("updated_at",since);
-      if(search)q=q.eq("event_id",search);
+    for(const status of ["pending","retry","done","failed","held","blockedPending","blockedRetry"]){
+      let q=jobBase("id",{count:"exact",head:true});
+      if(status==="held")q=q.eq("status","failed").like("last_error","Preserved:%");
+      else if(status.startsWith("blocked"))q=q.eq("status",status==="blockedRetry"?"retry":"pending").eq("last_error","Storage reference or ownership requires review");
+      else q=q.eq("status",status);
       const result=await q;
       if(result.error)throw Object.assign(new Error("storage count query failed"),{queryStage:"storage-count",dbCode:result.error.code,dbMessage:result.error.message});
       counts[status]=result.count||0;
     }
+    counts.failed=Math.max(0,counts.failed-counts.held);
+    counts.pending=Math.max(0,counts.pending-counts.blockedPending);
+    counts.retry=Math.max(0,counts.retry-counts.blockedRetry);
+    counts.held+=counts.blockedPending+counts.blockedRetry;
+    const auditHolds=await db.rpc("count_unqueued_invitation_photo_holds",{p_since:since,p_event:search||null});
+    if(!auditHolds.error)counts.held+=Number(auditHolds.data)||0;
     const auditPage=a.data||[];
     const auditByEvent=new Map();
     // Always resolve the latest audit for each photo job, regardless of audit pagination.
@@ -154,24 +161,27 @@ export async function GET(request) {
     const verified=await reportExpiredInvitationPhotos(db,verifiedIds);
     const verificationById=new Map((verified.photoCleanup||[]).map(row=>[row.eventId,row]));
     const photoByEvent=new Map();
-    await Promise.all(verifiedIds.map(async eventId=>{
+    await Promise.all(completedAudits.map(async audit=>{
+      const eventId=audit.event_id;
       const {data:rows,error:photoError}=await db.from("invitation_storage_cleanup_jobs")
-        .select("status").eq("event_id",eventId).eq("bucket","invitation-photos").limit(1000);
+        .select("status,storage_path").eq("event_id",eventId).eq("owner_id",audit.owner_id).eq("bucket","invitation-photos").limit(1000);
       if(photoError){photoByEvent.set(eventId,{total:null,done:null});return;}
       // The limit prevents unbounded payloads. Never report partial counts as exact.
       if(rows.length===1000){photoByEvent.set(eventId,{total:null,done:null});return;}
-      photoByEvent.set(eventId,{total:rows.length,done:rows.filter(row=>row.status==="done").length});
+      const paths=new Set(rows.map(row=>row.storage_path));
+      for(const hold of audit.photo_cleanup_holds||[])if(hold?.path)paths.add(hold.path);
+      photoByEvent.set(eventId,{total:paths.size,done:rows.filter(row=>row.status==="done").length});
     }));
     const photoVerifications=completedAudits.map(row=>({
       eventId:row.event_id,title:row.event_title||"기록 없음",deletedAt:row.recorded_at,
-      eventStartsAt:row.event_starts_at,verification:verificationById.get(row.event_id)||{status:"unverified"},
+      eventStartsAt:row.event_starts_at,userName:nameByOwner.get(row.owner_id)||null,manual:row.details?.startsWith("Owner deletion committed"),verification:verificationById.get(row.event_id)||{status:"unverified"},
       photoJobs:photoByEvent.get(row.event_id)||{total:null,done:null}
     }));
     return Response.json({
       photoVerifications,scheduleSummary,verifiedAt:new Date().toISOString(),
       runs,runLogsAvailable,uploadReservationsEnabled:process.env.INVITATION_UPLOAD_RESERVATIONS_READY==="true",
-      audits:auditPage.map(x=>({...x,created_at:auditTime(x),loginEmail:emailByOwner.get(x.owner_id)||null,userName:nameByOwner.get(x.owner_id)||null})),auditTotal,
-      jobs:(j.data||[]).map(({last_error,...job})=>({...job,loginEmail:emailByOwner.get(job.owner_id)||null,userName:nameByOwner.get(job.owner_id)||null,event_title:auditByEvent.get(job.event_id)?.event_title||null,event_starts_at:auditByEvent.get(job.event_id)?.event_starts_at||null,errorFlag:Boolean(last_error)})),
+      audits:auditPage.map(({photo_cleanup_holds,...x})=>({...x,created_at:auditTime(x),loginEmail:emailByOwner.get(x.owner_id)||null,userName:nameByOwner.get(x.owner_id)||null})),auditTotal,
+      jobs:(j.data||[]).map(({last_error,...job})=>({...job,loginEmail:emailByOwner.get(job.owner_id)||null,userName:nameByOwner.get(job.owner_id)||null,event_title:auditByEvent.get(job.event_id)?.event_title||null,event_starts_at:auditByEvent.get(job.event_id)?.event_starts_at||null,review: typeof last_error==="string"&&(last_error.startsWith("Preserved:")||last_error==="Storage reference or ownership requires review"),errorFlag:Boolean(last_error)})),
       jobTotal,counts,completed:completedCount,page,auditTruncated:false,auditUndated:0
     },{headers:{"Cache-Control":"no-store"}});
   }catch(error){

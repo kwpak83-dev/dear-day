@@ -1,3 +1,4 @@
+import { runScopedStorageCleanup } from "../../../lib/scoped-invitation-storage-worker.mjs";
 import { normalizeTimelineClipart } from "../../../lib/timeline-clipart";
 import { isHeroSlotPhotoUrl } from "../../../lib/hero-slot-photo-url.mjs";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../../../lib/consent";
@@ -109,6 +110,8 @@ async function addSharedBodyDecorationAssets(supabase, renderData) {
     if (ids.has(id)) renderData.templateAssets[id] = bucket.getPublicUrl(`hero-decoration-library/${file.name}`).data.publicUrl;
   }
 }
+
+export const maxDuration = 60;
 
 export async function GET(request) {
   const searchParams = new URL(request.url).searchParams;
@@ -420,6 +423,9 @@ export async function DELETE(request) {
   if (!serviceUrl || !serviceKey) return json({ error: "안전한 삭제 서비스를 사용할 수 없어요." }, 503);
   const serviceDb = createClient(serviceUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: (input, init) => fetch(input, {
+      ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(3000)]) : AbortSignal.timeout(3000),
+    }) },
   });
   const { data: cleanup, error: deleteError } = await serviceDb.rpc("delete_invitation_and_queue_storage", {
     p_event: event.id,
@@ -432,9 +438,20 @@ export async function DELETE(request) {
   }
   if (!cleanup) return json({ error: "초대장 상태가 변경되었어요. 새로고침 후 다시 시도해 주세요." }, 409);
 
+  let photoCleanupStatus = null;
+  if (cleanup.photo_only === true) {
+    try {
+      const result = await runScopedStorageCleanup(serviceDb, event.id, { deadline: Date.now() + 20000 });
+      photoCleanupStatus = result.photoCleanup?.[0]?.status;
+    } catch {
+      console.warn("Immediate invitation photo cleanup unconfirmed");
+    }
+  }
   return json({
     deleted: true, slug,
-    cleanupPending: cleanup.queued > 0 || cleanup.held > 0,
+    cleanupPending: cleanup.photo_only === true
+      ? !["verified_zero", "no_photos"].includes(photoCleanupStatus)
+      : cleanup.queued > 0 || cleanup.held > 0,
     cleanupQueued: cleanup.queued > 0,
     cleanupHeld: cleanup.held,
   });
