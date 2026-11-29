@@ -26,5 +26,5 @@ export default function LandingOccasionCarousel() {
    }).catch(()=>{});
   return()=>controller.abort();
  },[]);
- return <LandingCoverMarquee items={items} title="다양한 날을 위한 초대장" emptyText="행사별 초대장 표지를 불러오는 중이에요." ariaLabel="디어데이 행사별 초대장 표지"/>;
+ return <LandingCoverMarquee items={items} speed={100} swipe title="다양한 날을 위한 초대장" emptyText="행사별 초대장 표지를 불러오는 중이에요." ariaLabel="디어데이 행사별 초대장 표지"/>;
 }
