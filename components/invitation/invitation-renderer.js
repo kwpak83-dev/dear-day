@@ -8,6 +8,7 @@ import { getInvitationPresentation } from "./presentation";
 import { normalizeTemplateConfig } from "../../lib/template-config";
 import { applyBodyStyleOverrides } from "../../lib/body-style-overrides";
 import { readHeroPhotoGrayscaleChoice } from "../../lib/hero-photo-grayscale";
+import { readHeroPhotoSaturationChoice } from "../../lib/hero-photo-saturation";
 import TemplateBgm from "./template-bgm";
 import SharedTemplateBgm from "./shared-template-bgm";
 import TemplateScreenEffect from "./template-screen-effect";
@@ -50,15 +51,21 @@ export default function InvitationRenderer({ invitation, eventKind, eventTypeCon
   }
   // Apply per-invitation choices after preset normalization, without mutating admin defaults.
   const grayscaleChoices = invitation?.heroPhotoGrayscaleOverrides;
+  const saturationChoices = invitation?.heroPhotoSaturationOverrides;
   const selectedPresetId = invitation?.heroPresetId;
+  const coverSaturationChoice = readHeroPhotoSaturationChoice(saturationChoices, selectedPresetId);
   const coverGrayscaleChoice = readHeroPhotoGrayscaleChoice(grayscaleChoices, selectedPresetId);
-  if (coverGrayscaleChoice !== undefined && normalizedConfig?.hero) {
+  if (coverSaturationChoice !== undefined && ["photo", "frame"].includes(normalizedConfig?.hero?.mode)) {
+    normalizedConfig.hero = { ...normalizedConfig.hero, userSaturationOverride: coverSaturationChoice };
+  } else if (coverGrayscaleChoice !== undefined && normalizedConfig?.hero) {
     normalizedConfig.hero = { ...normalizedConfig.hero, photoGrayscale: coverGrayscaleChoice ? 100 : 0 };
   }
   if (Array.isArray(normalizedConfig?.hero?.photoLayers)) {
     normalizedConfig.hero = {
       ...normalizedConfig.hero,
       photoLayers: normalizedConfig.hero.photoLayers.map(layer => {
+        const saturation = readHeroPhotoSaturationChoice(saturationChoices, selectedPresetId, layer.id);
+        if (saturation !== undefined) return { ...layer, userSaturationOverride: saturation };
         const choice = readHeroPhotoGrayscaleChoice(grayscaleChoices, selectedPresetId, layer.id);
         return choice === undefined ? layer : { ...layer, userGrayscaleOverride: choice ? 100 : 0 };
       }),

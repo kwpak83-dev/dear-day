@@ -217,7 +217,8 @@ export function getTemplateConfigRenderProps(config, assets = {}) {
     heroImageStyle.objectPosition = `${hero.mode === "frame" ? (frame?.imageX ?? 50) : (hero.positionX ?? 50)}% ${hero.mode === "frame" ? (frame?.imageY ?? 50) : (hero.positionY ?? 50)}%`;
     heroMediaStyle.backgroundColor = heroMediaStyle.backgroundColor || heroStyle.backgroundColor || "#f7f1ec";
   }
-  if (hero?.photoGrayscale > 0) {
+  const userSaturation = hero?.userSaturationOverride;
+  if (userSaturation === undefined && hero?.photoGrayscale > 0) {
     const grayscaleFilter = `grayscale(${hero.photoGrayscale}%)`;
     heroImageStyle.filter = [heroImageStyle.filter, grayscaleFilter].filter(Boolean).join(" ");
   }
@@ -228,7 +229,7 @@ export function getTemplateConfigRenderProps(config, assets = {}) {
     const filters = [
       `brightness(${clampFx(fx.brightness,50,150,100)}%)`,
       `contrast(${clampFx(fx.contrast,50,150,100)}%)`,
-      `saturate(${clampFx(fx.saturation,0,200,100)}%)`,
+      userSaturation === undefined && `saturate(${clampFx(fx.saturation,0,200,100)}%)`,
       `sepia(${clampFx(fx.warmth,0,100,0)/300})`
     ];
     heroImageStyle.filter = [heroImageStyle.filter,...filters].filter(Boolean).join(" ");
@@ -247,6 +248,8 @@ export function getTemplateConfigRenderProps(config, assets = {}) {
       heroImageStyle.WebkitMaskImage = mask;
     }
   }
+  // Apply saturation after warmth so a user-selected 0% has no sepia tint.
+  if (userSaturation !== undefined) heroImageStyle.filter = [heroImageStyle.filter, `saturate(${userSaturation}%)`].filter(Boolean).join(" ");
   if (hero?.nameFontFamily && hero.nameFontFamily !== "inherit") set(rootStyle, "--dd-hero-title-font", getHeroFont(hero.nameFontFamily).family);
   if (hero?.nameFontWeight != null) set(rootStyle, "--dd-hero-title-weight", hero.nameFontWeight);
   if (hero?.nameLineHeight != null) set(rootStyle, "--dd-hero-title-line-height", hero.nameLineHeight);
@@ -406,7 +409,7 @@ export function TemplateConfigHeroLayers({ config, assets = {}, presentation = {
     {overlay && <span className="dd-template-hero-overlay" style={{ background: overlay }} aria-hidden="true" />}
     {config?.hero?.mode === "frame" && (!config?.hero?.photoFrame || config.hero.photoFrame.shape === "default") && frameUrl && <img className="dd-template-hero-frame" src={frameUrl} fetchPriority="high" loading="eager" alt="" aria-hidden="true" />}
     {Array.isArray(config?.hero?.photoLayers) && config.hero.photoLayers.some(layer => assets[`photo-slot:${layer.id}`]) && <div className={`dd-template-hero-photo-layers${config?.hero?.heroCenterPanel?.enabled === true ? "" : " dd-photo-slots-no-center-panel"}`} style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:3}}>
-      {config.hero.photoLayers.filter(layer => assets[`photo-slot:${layer.id}`]).map(layer => <div key={layer.id} style={{position:"absolute",left:`${layer.x}%`,top:`${layer.y}%`,width:`${layer.width}%`,height:`${layer.height}%`,transform:`translate(-50%, -50%) rotate(${layer.rotation||0}deg)`,borderRadius:`${layer.radius||0}px`,border:`${layer.borderWidth||0}px solid ${layer.borderColor||"#FFFFFF"}`,boxShadow:layer.shadow?`0 5px ${layer.shadowBlur||0}px rgba(0,0,0,.3)`:"none",overflow:"hidden",boxSizing:"border-box",filter:layer.userGrayscaleOverride === undefined ? `grayscale(${Math.min(100,Math.max(0,Number(layer.grayscale)||0))}%)` : "none"}}><img src={assets[`photo-slot:${layer.id}`]} alt="" loading="eager" decoding="async" style={{width:"100%",height:"100%",objectFit:layer.imageFit==="contain"?"contain":"cover",objectPosition:`${layer.imageX??50}% ${layer.imageY??50}%`,transform:`scale(${layer.imageZoom??1})`,transformOrigin:`${100-(layer.imageX??50)}% ${100-(layer.imageY??50)}%`,filter:layer.userGrayscaleOverride === undefined ? "none" : `grayscale(${layer.userGrayscaleOverride}%)`,display:"block"}}/></div>)}
+      {config.hero.photoLayers.filter(layer => assets[`photo-slot:${layer.id}`]).map(layer => <div key={layer.id} style={{position:"absolute",left:`${layer.x}%`,top:`${layer.y}%`,width:`${layer.width}%`,height:`${layer.height}%`,transform:`translate(-50%, -50%) rotate(${layer.rotation||0}deg)`,borderRadius:`${layer.radius||0}px`,border:`${layer.borderWidth||0}px solid ${layer.borderColor||"#FFFFFF"}`,boxShadow:layer.shadow?`0 5px ${layer.shadowBlur||0}px rgba(0,0,0,.3)`:"none",overflow:"hidden",boxSizing:"border-box",filter:layer.userSaturationOverride === undefined && layer.userGrayscaleOverride === undefined ? `grayscale(${Math.min(100,Math.max(0,Number(layer.grayscale)||0))}%)` : "none"}}><img src={assets[`photo-slot:${layer.id}`]} alt="" loading="eager" decoding="async" style={{width:"100%",height:"100%",objectFit:layer.imageFit==="contain"?"contain":"cover",objectPosition:`${layer.imageX??50}% ${layer.imageY??50}%`,transform:`scale(${layer.imageZoom??1})`,transformOrigin:`${100-(layer.imageX??50)}% ${100-(layer.imageY??50)}%`,filter:layer.userSaturationOverride !== undefined ? `saturate(${layer.userSaturationOverride}%)` : layer.userGrayscaleOverride === undefined ? "none" : `grayscale(${layer.userGrayscaleOverride}%)`,display:"block"}}/></div>)}
     </div>}
     {Array.isArray(config?.hero?.decorLayers) && config.hero.decorLayers.some((layer) => layer.visible !== false && assets[layer.assetId]) && <div className="dd-template-hero-decor-layers" aria-hidden="true" style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:4}}>
       {config.hero.decorLayers.filter((layer) => layer.visible !== false && assets[layer.assetId]).map((layer) => <picture key={layer.id} style={{position:"absolute",left:`${Math.min(100,Math.max(0,Number(layer.x??50)))}%`,top:`${Math.min(100,Math.max(0,Number(layer.y??50)))}%`,width:`${Math.min(100,Math.max(1,Number(layer.width??25)))}%`,transform:`translate(-50%, -50%) rotate(${layer.rotation??0}deg) scale(${(layer.scaleX??100)/100}, ${(layer.scaleY??100)/100})`,opacity:layer.opacity??1,zIndex:layer.zIndex??10}}>{assets[`${layer.assetId}:mobile`] && <source media="(max-width: 767px)" srcSet={assets[`${layer.assetId}:mobile`]}/>}<img src={assets[layer.assetId]} alt="" fetchPriority="high" loading="eager" decoding="async" style={{

@@ -13,6 +13,7 @@ import { calculateRetentionDates, isEventReadOnly } from "../../../lib/invitatio
 import { getTemplateAssetReferences, resolveTemplateAssetUrls, applySaleTemplateStyles } from "../../../lib/template-config";
 import { preserveCardShareMetadata } from "../../../lib/card-share-image";
 import { addEventCardImages } from "../../../lib/event-card-images";
+import { validHeroPhotoSaturationOverrides } from "../../../lib/hero-photo-saturation";
 import { validHeroPhotoGrayscaleOverrides } from "../../../lib/hero-photo-grayscale";
 
 const slugPattern = /^[a-z0-9-]{4,80}$/;
@@ -270,6 +271,7 @@ export async function POST(request) {
   const templateId = invitation.templateId || null;
   if (templateId && !uuidPattern.test(templateId)) return json({ error: "선택한 템플릿 정보가 올바르지 않아요." }, 400);
   const hasHeroPresetId = Object.prototype.hasOwnProperty.call(invitation, "heroPresetId");
+  if (invitation.heroPhotoSaturationOverrides !== undefined && !validHeroPhotoSaturationOverrides(invitation.heroPhotoSaturationOverrides)) return json({ error: "HERO 사진 채도 설정이 올바르지 않아요." }, 400);
   if (invitation.heroPhotoGrayscaleOverrides !== undefined && !validHeroPhotoGrayscaleOverrides(invitation.heroPhotoGrayscaleOverrides)) return json({ error: "HERO 사진 흑백 설정이 올바르지 않아요." }, 400);
   const heroPresetId = invitation.heroPresetId || null;
   if (heroPresetId && !uuidPattern.test(heroPresetId)) return json({ error: "선택한 Hero 정보가 올바르지 않아요." }, 400);
@@ -348,7 +350,7 @@ export async function POST(request) {
     ...(hasHeroPresetId ? { hero_preset_id: heroPresetId } : {}),
     title: getInvitationTitle(invitation, eventKind),
     starts_at: startsAt,
-    settings: { ...preserveCardShareMetadata(invitation, existing?.settings), ...(eventKind === "first_birthday" ? { timelineMovingClipart: normalizeTimelineClipart(invitation.timelineMovingClipart === undefined ? existing?.settings?.timelineMovingClipart : invitation.timelineMovingClipart) } : {}), heroPhotoGrayscaleOverrides: invitation.heroPhotoGrayscaleOverrides === undefined ? (existing?.settings?.heroPhotoGrayscaleOverrides || {}) : invitation.heroPhotoGrayscaleOverrides, ...(eventKind === "wedding" ? { coupleIntro: normalizeCoupleIntro(invitation.coupleIntro === undefined ? existing?.settings?.coupleIntro : invitation.coupleIntro), loveStory: normalizeLoveStory(invitation.loveStory === undefined ? existing?.settings?.loveStory : invitation.loveStory) } : {}), rsvpOptions: { mealEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.mealEnabled : invitation.rsvpOptions?.mealEnabled) === true, shuttleBusEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.shuttleBusEnabled : invitation.rsvpOptions?.shuttleBusEnabled) === true }, program: normalizeProgram(invitation.program === undefined ? existing?.settings?.program : invitation.program), notice: prepareNoticeForSave(invitation.notice, existing?.settings?.notice) },
+    settings: { ...preserveCardShareMetadata(invitation, existing?.settings), ...(invitation.heroPhotoSaturationOverrides === undefined && existing?.settings?.heroPhotoSaturationOverrides !== undefined ? { heroPhotoSaturationOverrides: existing.settings.heroPhotoSaturationOverrides } : {}), ...(eventKind === "first_birthday" ? { timelineMovingClipart: normalizeTimelineClipart(invitation.timelineMovingClipart === undefined ? existing?.settings?.timelineMovingClipart : invitation.timelineMovingClipart) } : {}), heroPhotoGrayscaleOverrides: invitation.heroPhotoGrayscaleOverrides === undefined ? (existing?.settings?.heroPhotoGrayscaleOverrides || {}) : invitation.heroPhotoGrayscaleOverrides, ...(eventKind === "wedding" ? { coupleIntro: normalizeCoupleIntro(invitation.coupleIntro === undefined ? existing?.settings?.coupleIntro : invitation.coupleIntro), loveStory: normalizeLoveStory(invitation.loveStory === undefined ? existing?.settings?.loveStory : invitation.loveStory) } : {}), rsvpOptions: { mealEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.mealEnabled : invitation.rsvpOptions?.mealEnabled) === true, shuttleBusEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.shuttleBusEnabled : invitation.rsvpOptions?.shuttleBusEnabled) === true }, program: normalizeProgram(invitation.program === undefined ? existing?.settings?.program : invitation.program), notice: prepareNoticeForSave(invitation.notice, existing?.settings?.notice) },
   };
 
   if (publish && !existing) return json({ error: "초대장을 먼저 임시 저장해 주세요." }, 409);

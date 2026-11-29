@@ -5325,3 +5325,9 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
   .dd-hero-wording-modal .dd-hero-wording-scroll{display:block;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;padding:8px 14px 10px}
   .dd-hero-wording-modal .dd-hero-text-modal-nav{flex:0 0 auto;margin:0;padding:7px 14px 10px;background:#fff;border-top:1px solid #eee9e5}
 }
+.dd-hero-photo-saturation{display:grid;gap:5px;font-size:13px}
+.dd-hero-photo-saturation input[type="range"]{width:100%}
+.dd-hero-photo-saturation-scale{display:grid;grid-template-columns:1fr 1fr 1fr;font-size:11px;color:#716b67}
+.dd-hero-photo-saturation-scale>:nth-child(2){text-align:center}
+.dd-hero-photo-saturation-scale>:last-child{text-align:right}
+.dd-single-photo-controls label.dd-hero-photo-saturation:has(input[type="range"]){grid-template-columns:minmax(0,1fr)}
