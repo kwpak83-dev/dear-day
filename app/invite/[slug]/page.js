@@ -16,7 +16,6 @@ import LinkCopy from "./link-copy";
 import OptionalInvitationSections from "./optional-invitation-sections";
 import { getInvitationTitle } from "../../../lib/invitation-title";
 import { getInvitationPresentation } from "../../../components/invitation/presentation";
-import { normalizeNotice } from "../../../lib/invitation-notice";
 import { isPublicPeriodExpired } from "../../../lib/invitation-retention";
 import { getTemplateAssetReferences, resolveTemplateAssetUrls, applySaleTemplateStyles } from "../../../lib/template-config";
 import ExtendedEventInfo from "../../../components/invitation/extended-event-info";
@@ -266,14 +265,13 @@ export default async function InvitationPage({ params, searchParams }) {
 
   const matrixFields = eventTypeConfig?.fields || {};
   const effectiveNotice = matrixFields.notice?.state === "required" ? { ...(settings.notice || {}), enabled: true } : settings.notice;
-  const publicNotice = matrixFields.notice?.state === "none" ? normalizeNotice(null) : normalizeNotice(effectiveNotice);
-  const waitForNoticeBeforeHeroIntro = publicNotice.enabled && Boolean(publicNotice.title) && Boolean(publicNotice.body);
   const existingShareFallback = event.cover_image_url || invitation.heroImageUrl || invitation.hero_image_url || galleryPhotos[0]?.url || "";
   const shareImage = withTopAlignedHeroFallback(selectCardShareImage(settings, templateConfig, existingShareFallback), settings, templateConfig?.hero, slug, event.updated_at);
 
-  return <main style={{ touchAction: "pan-x pan-y" }} className={`public-invitation shared-public-invitation${waitForNoticeBeforeHeroIntro ? " dd-hero-intro-waits-for-notice" : ""}`}>
+  return <main style={{ touchAction: "pan-x pan-y" }} className="public-invitation shared-public-invitation" data-dd-intro-notice-scope>
     {ownerView && <nav className="owner-return-nav" aria-label="DearDay 관리 화면으로 돌아가기"><a href="/my-invitations">내 초대장</a><a href="/">DearDay 홈</a></nav>}
-    {matrixFields.notice?.state !== "none" && <InvitationNotice notice={effectiveNotice} slug={slug} imageUrl={settings.notice?.imagePath ? supabase.storage.from("invitation-photos").getPublicUrl(settings.notice.imagePath).data.publicUrl : null} />}
+    <noscript><style>{".classic-hero > .dd-hero-intro { display: none }"}</style></noscript>
+    {matrixFields.notice?.state !== "none" && <InvitationNotice afterIntro notice={effectiveNotice} slug={slug} imageUrl={settings.notice?.imagePath ? supabase.storage.from("invitation-photos").getPublicUrl(settings.notice.imagePath).data.publicUrl : null} />}
     <div className="full-invitation-renderer dd-bgm-public-style" data-share-capture-details="" data-card-share-title={getInvitationPresentation(invitation, invitation.eventKind).heroTitle || getInvitationTitle(invitation, invitation.eventKind)} data-card-share-schedule={getInvitationPresentation(invitation, invitation.eventKind).heroSchedule} data-card-share-venue={getInvitationPresentation(invitation, invitation.eventKind).venue} data-card-share-kind={getInvitationPresentation(invitation, invitation.eventKind).kindLabel}><InvitationRenderer invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} templateId={invitation.templateId} templateConfig={templateConfig} templateAssets={templateAssets} userBgmUrl={userBgmUrl} placeActions={<><AddressCopy invitation={invitation} /><InvitationMap address={invitation.venueAddress} venue={invitation.venue} staticView deferUntilVisible /></>}>
       <div className="public-invitation-sections"><ParentsIntro invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><GrowthTimeline invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><ExtendedEventInfo invitation={invitation} eventTypeConfig={eventTypeConfig} />{matrixFields.gallery?.state !== "none" && <Gallery photos={galleryPhotos} title={matrixFields.gallery?.label || "우리의 순간들"} />}{matrixFields.transport?.state !== "none" && <TransportGuide invitation={invitation} title={matrixFields.transport?.label || "교통 안내"} required={matrixFields.transport?.state === "required"} />}<AccountCopy invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><OptionalInvitationSections invitation={invitation} eventTypeConfig={eventTypeConfig} slug={slug} startsAt={event.starts_at} /><LinkCopy path={`/invite/${slug}`} title={getInvitationTitle(invitation, invitation.eventKind)} text={[getInvitationPresentation(invitation, invitation.eventKind).heroSchedule, getInvitationPresentation(invitation, invitation.eventKind).venue].filter(Boolean).join(" · ")} imageUnavailable={shareImage.imageUnavailable} imageWidth={shareImage.imageWidth} imageHeight={shareImage.imageHeight} imageUrl={shareImage.imageUrl} fallbackImageUrl={shareImage.fallbackImageUrl} /><DearDayBrandFooter /></div>
     </InvitationRenderer></div>
