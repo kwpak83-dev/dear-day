@@ -3,8 +3,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { getHeroFont } from "../../lib/hero-fonts";
 
-const exitAnimation = "dd-hero-intro-exit";
-
 function measureLines(node, text) {
   const textNode = node?.firstChild;
   if (!textNode || textNode.nodeType !== 3 || !text) return [];
@@ -30,8 +28,6 @@ export default function HeroIntro({ intro }) {
   const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, "_");
   const measureRef = useRef(null);
   const viewportRef = useRef(null);
-  const introRef = useRef(null);
-  const [phase, setPhase] = useState("preparing");
   const [canvasScale, setCanvasScale] = useState(1);
 
   useLayoutEffect(() => {
@@ -61,7 +57,6 @@ export default function HeroIntro({ intro }) {
     let active = true;
     let frame = 0;
     let observer;
-    let fontTimeout;
     const update = () => {
       if (!active) return;
       const next = measureLines(node, text);
@@ -92,10 +87,6 @@ export default function HeroIntro({ intro }) {
           // Font loading failures should not leave the intro stuck forever.
         }
       }
-    };
-    const prepare = async () => {
-      await Promise.race([waitForFont(), new Promise(resolve => { fontTimeout = setTimeout(resolve, 5000); })]);
-      clearTimeout(fontTimeout);
       if (!active) return;
       schedule();
       observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
@@ -103,10 +94,9 @@ export default function HeroIntro({ intro }) {
     };
     setLines(null);
     setWritingFrames(null);
-    prepare();
+    waitForFont();
     return () => {
       active = false;
-      clearTimeout(fontTimeout);
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
@@ -154,54 +144,6 @@ export default function HeroIntro({ intro }) {
   }, [lines, fontFamily, intro.fontSize, canvasScale, instanceId]);
 
   const ready = Array.isArray(lines) && lines.length > 0;
-  useLayoutEffect(() => {
-    const element = introRef.current;
-    if (!element?.parentElement.classList.contains("classic-hero")) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const skip = () => { if (motion.matches) setPhase("complete"); };
-    skip();
-    motion.addEventListener?.("change", skip);
-    return () => motion.removeEventListener?.("change", skip);
-  }, []);
-
-  useLayoutEffect(() => {
-    const element = introRef.current;
-    if (!element?.parentElement.classList.contains("classic-hero") || lines === null) return;
-    if (!ready || getComputedStyle(element).display === "none") {
-      setPhase("complete");
-      return;
-    }
-    setPhase(current => current === "preparing" ? "writing" : current);
-    if (phase === "complete") return;
-    let active = true;
-    const finish = () => { if (active) setPhase("complete"); };
-    const matchesExit = event => event.target === element && event.animationName === exitAnimation;
-    const start = event => {
-      if (matchesExit(event)) setPhase(current => current === "complete" ? current : "fading");
-    };
-    const end = event => { if (matchesExit(event)) finish(); };
-    element.addEventListener("animationstart", start);
-    element.addEventListener("animationend", end);
-    element.addEventListener("animationcancel", end);
-    const timer = requestAnimationFrame(() => {
-      if (element.getAnimations) {
-        const exit = element.getAnimations().find(animation => animation.animationName === exitAnimation);
-        if (!exit) finish();
-        else exit.finished.then(finish, finish);
-      } else if (!getComputedStyle(element).animationName.split(", ").includes(exitAnimation)) finish();
-    });
-    // Older browsers without Web Animations can miss the CSS completion event.
-    const fallback = element.getAnimations ? null : setTimeout(finish, total * 1000 + 500);
-    return () => {
-      active = false;
-      cancelAnimationFrame(timer);
-      clearTimeout(fallback);
-      element.removeEventListener("animationstart", start);
-      element.removeEventListener("animationend", end);
-      element.removeEventListener("animationcancel", end);
-    };
-  }, [ready, lines === null, total, phase === "complete"]);
-
   const count = ready ? lines.reduce((sum, line) => sum + Array.from(line).length, 0) : 0;
   let elapsed = 0;
   const animatedLines = ready ? lines.map((line, index) => {
@@ -211,7 +153,7 @@ export default function HeroIntro({ intro }) {
     return <span key={index} className={`dd-hero-intro-line${writingFrames ? " dd-hero-intro-letter-write" : ""}`} style={{ ...(writingFrames ? { animationName: `dd-intro-${instanceId}-letter-${index}` } : {}), "--dd-intro-line-delay": `${delay}s`, "--dd-intro-line-duration": `${duration}s` }}>{line}</span>;
   }) : null;
 
-  return <div ref={introRef} data-intro-phase={phase} className={`dd-hero-intro${ready || phase !== "preparing" ? " dd-hero-intro-ready" : ""}`} style={{ backgroundColor:intro.backgroundColor, "--dd-intro-write":`${intro.writeDuration}s`, "--dd-intro-hold":`${intro.holdDuration}s`, "--dd-intro-fade":`${intro.fadeDuration}s`, "--dd-intro-total":`${total}s` }} aria-hidden="true">
+  return <div className={`dd-hero-intro${ready ? " dd-hero-intro-ready" : ""}`} style={{ backgroundColor:intro.backgroundColor, "--dd-intro-write":`${intro.writeDuration}s`, "--dd-intro-hold":`${intro.holdDuration}s`, "--dd-intro-fade":`${intro.fadeDuration}s`, "--dd-intro-total":`${total}s` }} aria-hidden="true">
     <span ref={viewportRef} className="dd-hero-intro-viewport" style={{display:"flex",width:"100%",justifyContent:"center",alignItems:"center"}}><span className="dd-hero-intro-text-wrap" style={{ width:343.2, maxWidth:"none", flex:"none", zoom:canvasScale, fontFamily, fontSize:`${intro.fontSize}px`, color:intro.textColor }}>
       <span ref={measureRef} className="dd-hero-intro-measure">{text}</span>
       {writingFrames && <style>{writingFrames}</style>}
