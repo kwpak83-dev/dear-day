@@ -5351,3 +5351,6 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .create-page button.dd-editor-bottom-save:hover:not(:disabled){background:#f2d1c3}
 .create-page button.dd-editor-bottom-save:disabled{opacity:.5;cursor:not-allowed}
 .create-page button.dd-editor-bottom-save:focus-visible{outline:2px solid #934d38;outline-offset:3px}
+
+/* Keep the customer notice textarea at its configured size. */
+.create-page textarea[data-notice-field="body"]{resize:none}
