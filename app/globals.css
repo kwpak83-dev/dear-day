@@ -5345,3 +5345,9 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .create-page .dd-photo-file-control:has(input:focus-visible) .dd-photo-file-action{outline:2px solid #23439a;outline-offset:2px}
 .create-page .dd-photo-file-registered{color:#367052}
 .create-page .dd-photo-file-error{flex-basis:100%;color:#a32d31;overflow-wrap:anywhere}
+
+/* Bottom save action mirrors the header save without changing publish controls. */
+.create-page button.dd-editor-bottom-save{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;box-sizing:border-box;margin:16px 0 0;padding:12px 16px;border:1px solid #e8b9a8;border-radius:12px;background:#f7ded3;color:#934d38;font-family:inherit;font-size:14px;font-weight:700;line-height:1.4;cursor:pointer}
+.create-page button.dd-editor-bottom-save:hover:not(:disabled){background:#f2d1c3}
+.create-page button.dd-editor-bottom-save:disabled{opacity:.5;cursor:not-allowed}
+.create-page button.dd-editor-bottom-save:focus-visible{outline:2px solid #934d38;outline-offset:3px}
