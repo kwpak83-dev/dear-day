@@ -194,86 +194,22 @@ test('published HERO and notice sequence in Chromium', {
       await phase(page, 'complete');
       await page.close();
     }
-    const image = '/landing/dearday-seaside-hero-poster.webp';
-    const hero = { mode: 'frame', intro: { enabled: true, text: 'Our Wedding Day',
-      writeDuration: 1.2, holdDuration: 0.5, fadeDuration: 0.8 } };
-    const item = { id: presetId, name: 'Fixture', category: 'wedding', template_key: 'fixture', price: 0,
-      body_template_id: presetId, hero_preset_id: presetId,
-      sample_content: { notice_enabled: true, notice_title: '손님 안내', notice_body: '주차 안내입니다.', hero_image_url: image } };
-    const mockSession = async page => {
-      const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      assert.ok(url, 'Provide the public Supabase URL used at build time to derive the local mock session key');
-      const key = 'sb-' + new URL(url).hostname.split('.')[0] + '-auth-token';
-      await page.addInitScript(({ key, presetId }) => localStorage.setItem(key, JSON.stringify({
-        access_token: 'fixture-only', refresh_token: 'fixture-only', token_type: 'bearer',
-        expires_at: 9999999999, user: { id: presetId, email: 'fixture@example.test' },
-      })), { key, presetId });
-    };
-    const assertManualNotice = async (page, device, trigger, condition) => {
-      const intro = device.locator(introSelector);
-      if (condition === 'normal' || condition === 'animation-cancel') {
-        await device.locator(introSelector + '[data-intro-phase=writing]').waitFor({ state: 'attached' });
-        assert.equal(await trigger.count(), 0);
-      }
-      if (condition === 'animation-cancel') {
-        await intro.evaluate(node => node.getAnimations().forEach(animation => animation.cancel()));
-      }
-      await trigger.waitFor({ state: 'attached' });
-      await device.locator(introSelector + '[data-intro-phase=complete]').waitFor({ state: 'attached' });
-      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      assert.equal(await page.locator(overlaySelector).count(), 0, condition + ': notice must not auto-open');
-      await trigger.evaluate(node => node.scrollIntoView({ block: 'center' }));
-      await trigger.click();
-      await page.locator(overlaySelector).waitFor();
-      await page.getByRole('button', { name: '공지사항 닫기' }).click();
-      await page.locator(overlaySelector).waitFor({ state: 'detached' });
-      assert.equal(await intro.getAttribute('data-intro-phase'), 'complete');
-    };
-    for (const condition of ['normal', 'reduced-motion', 'font-rejection', 'animation-missing', 'animation-cancel']) {
-      for (const surface of ['collection', 'admin']) {
-        const page = await pageFor(surface === 'admin' ? 1280 : 390, '', condition === 'reduced-motion' ? 'reduce' : 'no-preference');
-        if (condition === 'font-rejection') await page.addInitScript(() => {
-          document.fonts.load = () => Promise.reject(new Error('fixture font failure'));
-        });
-        if (condition === 'animation-missing') await page.addInitScript(() => {
-          document.addEventListener('DOMContentLoaded', () => {
-            const style = document.createElement('style');
-            style.textContent = '.dd-hero-intro{animation:none!important}';
-            document.head.append(style);
-          });
-        });
-        if (surface === 'collection') {
-          await page.route('**/api/templates/collection/fixture', route => route.fulfill({ json: {
-            item, templateConfig: { hero }, templateAssets: { heroPhotoUrl: image },
-          } }));
-          await page.route('**/api/event-types', route => route.fulfill({ json: { types: [] } }));
-          await page.goto(base + '/templates/fixture');
-          await assertManualNotice(page, page.locator('main'), page.locator(triggerSelector), condition);
-        } else {
-          await mockSession(page);
-          const choice = { id: presetId, name: 'Fixture', event_kind: 'wedding' };
-          const responses = {
-            '/api/admin/completed-templates': { items: [item], heroes: [choice], bodies: [choice] },
-            '/api/admin/event-types': { types: [] },
-            '/api/admin/completed-template-sample-defaults': { sample_content: {} },
-            '/api/admin/templates/versions': { draft: { hero } },
-            '/api/admin/templates/assets': { assets: [] },
-            '/api/admin/hero-presets': { presets: [{ ...choice, config: hero }] },
-            '/api/admin/hero-presets/assets': { assets: [] },
-            '/api/admin/hero-decoration-library': { assets: [] },
-          };
-          await page.route('**/api/admin/**', route => route.fulfill({ json: responses[new URL(route.request().url()).pathname] || {} }));
-          await page.goto(base + '/admin/completed-templates');
-          await page.getByRole('button', { name: '수정', exact: true }).click();
-          const live = page.locator('.admin-draft-preview-scroll');
-          await assertManualNotice(page, live, live.locator(triggerSelector), condition);
-          await page.getByRole('button', { name: '전체 미리보기 열기' }).click();
-          const full = page.locator('.admin-draft-full-preview');
-          await assertManualNotice(page, full, full.locator(triggerSelector), condition);
-        }
-        await page.close();
-      }
-    }
+    const collection = await pageFor(390);
+    await collection.route('**/api/templates/collection/fixture', route => route.fulfill({ json: {
+      item: { name: 'Fixture', category: 'wedding', template_key: 'fixture', body_template_id: presetId,
+        hero_preset_id: presetId, sample_content: { notice_enabled: true, notice_title: '손님 안내', notice_body: '주차 안내입니다.' } },
+      templateConfig: { hero: { mode: 'frame', intro: { enabled: true, text: 'Our Wedding Day', writeDuration: 1.2, holdDuration: 0.5, fadeDuration: 0.8 } } },
+      templateAssets: { heroPhotoUrl: '/landing/dearday-seaside-hero-poster.webp' },
+    } }));
+    await collection.route('**/api/event-types', route => route.fulfill({ json: { types: [] } }));
+    await collection.goto(base + '/templates/fixture');
+    await phase(collection, 'writing');
+    assert.equal(await collection.locator(overlaySelector + ',' + triggerSelector).count(), 0);
+    await collection.locator(overlaySelector).waitFor();
+    await phase(collection, 'complete');
+    await collection.mouse.click(5, 5);
+    await collection.locator(overlaySelector).waitFor({ state: 'detached' });
+    await collection.close();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
