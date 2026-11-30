@@ -2422,7 +2422,8 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 /* Measurement and animated glyphs must inherit the configured intro font,
    rather than the public invitation's general 13px span rule. */
 .dd-hero-intro .dd-hero-intro-measure,.dd-hero-intro .dd-hero-intro-lines,.dd-hero-intro .dd-hero-intro-line{font:inherit;letter-spacing:inherit;color:inherit}
-.shared-public-invitation.dd-hero-intro-waits-for-notice > .full-invitation-renderer{visibility:hidden}
+/* Hide the entire rendered invitation while the initial public notice is open, including descendants that override visibility. */
+.shared-public-invitation.dd-hero-intro-waits-for-notice > .full-invitation-renderer{visibility:hidden;opacity:0}
 /* Editor previews pause the entire intro timeline until their own notice is dismissed. */
 .dd-editor-intro-waits-for-notice .dd-hero-intro,.dd-editor-intro-waits-for-notice .dd-hero-intro-line{animation-play-state:paused!important}
 /* Keep the HERO photo entrance paused along with the intro while a notice is open. */
