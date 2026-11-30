@@ -19,9 +19,12 @@ test("brand share URL is absolute HTTPS with the correct asset", () => {
   for (const url of ["http://brand.example/a.png", "javascript:alert(1)", "https://user:secret@brand.example/a.png"]) assert.equal(brand.getBrandShareImage(url), null);
   assert.equal(image.imageWidth, 1730); assert.equal(image.imageHeight, 909);
 });
-test("all six card event kinds use brand before manual or historical generated image", () => {
+test("all six card event kinds prioritize manual image and otherwise use brand", () => {
   for (const eventKind of ["wedding", "first_birthday", "birthday", "milestone_birthday", "gathering", "opening"]) {
     const settings = { eventKind, kakaoShareImageUrl: "manual", kakaoShareGenerated: { url: "old", fingerprint: "old" } };
+    assert.deepEqual(policy.selectCardShareImage(settings, { hero: { mode: "illustration" } }, "sample-name", image), { imageUrl: "manual" });
+    assert.deepEqual(policy.selectCardShareImage(settings, { hero: { mode: "illustration" } }, "sample-name", null), { imageUrl: "manual" });
+    delete settings.kakaoShareImageUrl;
     assert.deepEqual(policy.selectCardShareImage(settings, { hero: { mode: "illustration" } }, "sample-name", image), image);
     assert.deepEqual(policy.selectCardShareImage(settings, { hero: { mode: "illustration" } }, "sample-name", null), { imageUrl: "", imageUnavailable: true });
   }
@@ -71,8 +74,8 @@ test("my page separates portrait thumbnails from horizontal Kakao images", async
   assert.doesNotMatch(code, /imageUrl=\{event.cardImageUrl/);
 });
 
-test("uploaded representative photo wins over old manual image for photo/frame", () => {
-  for (const mode of ["photo", "frame"]) assert.deepEqual(policy.selectCardShareImage({ coverPhotoUrl: "uploaded-photo", kakaoShareImageUrl: "old-manual" }, { hero: { mode } }, "legacy"), { imageUrl: "uploaded-photo" });
+test("manual share image wins over representative photo for photo/frame", () => {
+  for (const mode of ["photo", "frame"]) assert.deepEqual(policy.selectCardShareImage({ coverPhotoUrl: "uploaded-photo", kakaoShareImageUrl: "old-manual" }, { hero: { mode } }, "legacy"), { imageUrl: "old-manual" });
 });
 test("saved Hero mode controls list sharing, while thumbnails remain common", async () => {
   const hero1 = "11111111-1111-4111-8111-111111111111", hero2 = "22222222-2222-4222-8222-222222222222";

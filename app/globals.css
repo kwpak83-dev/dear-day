@@ -2422,7 +2422,8 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 /* Measurement and animated glyphs must inherit the configured intro font,
    rather than the public invitation's general 13px span rule. */
 .dd-hero-intro .dd-hero-intro-measure,.dd-hero-intro .dd-hero-intro-lines,.dd-hero-intro .dd-hero-intro-line{font:inherit;letter-spacing:inherit;color:inherit}
-.shared-public-invitation.dd-hero-intro-waits-for-notice > .full-invitation-renderer{visibility:hidden}
+/* Hide the entire rendered invitation while the initial public notice is open, including descendants that override visibility. */
+.shared-public-invitation.dd-hero-intro-waits-for-notice > .full-invitation-renderer{visibility:hidden;opacity:0}
 /* Editor previews pause the entire intro timeline until their own notice is dismissed. */
 .dd-editor-intro-waits-for-notice .dd-hero-intro,.dd-editor-intro-waits-for-notice .dd-hero-intro-line{animation-play-state:paused!important}
 /* Keep the HERO photo entrance paused along with the intro while a notice is open. */
@@ -5331,3 +5332,31 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-photo-saturation-scale>:nth-child(2){text-align:center}
 .dd-hero-photo-saturation-scale>:last-child{text-align:right}
 .dd-single-photo-controls label.dd-hero-photo-saturation:has(input[type="range"]){grid-template-columns:minmax(0,1fr)}
+
+/* Keep the native file control over the visible action for keyboard and OS pickers. */
+.create-page .dd-photo-file-picker{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0;padding:7px 10px;border:1px solid #e9d8ce;border-radius:9px;background:#fff;font-size:12px;font-weight:400;color:#697385}
+.create-page .dd-couple-photo-file-picker .dd-photo-file-picker{padding:0;border:0}
+.create-page .dd-photo-file-control{position:relative;display:inline-flex;min-width:0}
+.create-page .dd-photo-file-action{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border:1px solid #e2c3b5;border-radius:7px;background:#f8ded3;color:#704a3d;font-weight:600;box-sizing:border-box}
+.create-page .dd-photo-file-control > input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.create-page .dd-photo-file-control > input[type=file]::file-selector-button{width:100%;height:100%;margin:0;padding:0}
+.create-page .dd-photo-file-control > input[type=file]:disabled{cursor:default}
+.create-page .dd-photo-file-control:has(input:disabled) .dd-photo-file-action{opacity:.55}
+.create-page .dd-photo-file-control:has(input:focus-visible) .dd-photo-file-action{outline:2px solid #23439a;outline-offset:2px}
+.create-page .dd-photo-file-registered{color:#367052}
+.create-page .dd-photo-file-error{flex-basis:100%;color:#a32d31;overflow-wrap:anywhere}
+
+/* Bottom save action mirrors the header save without changing publish controls. */
+.create-page button.dd-editor-bottom-save{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;box-sizing:border-box;margin:16px 0 0;padding:12px 16px;border:1px solid #e8b9a8;border-radius:12px;background:#f7ded3;color:#934d38;font-family:inherit;font-size:14px;font-weight:700;line-height:1.4;cursor:pointer}
+.create-page button.dd-editor-bottom-save:hover:not(:disabled){background:#f2d1c3}
+.create-page button.dd-editor-bottom-save:disabled{opacity:.5;cursor:not-allowed}
+.create-page button.dd-editor-bottom-save:focus-visible{outline:2px solid #934d38;outline-offset:3px}
+
+/* Keep the customer notice textarea at its configured size. */
+.create-page textarea[data-notice-field="body"]{resize:none}
+
+/* Compact editor save/restore feedback above the bottom save action. */
+.create-page p.dd-editor-save-notice{margin:12px 0 0;font-size:12px;font-weight:400;line-height:1.6;color:#777;text-align:left}
+.create-page p.dd-editor-save-notice.is-success{color:#56816b}
+.create-page p.dd-editor-save-notice.is-error{color:#b74444}
+.create-page p.dd-editor-save-notice + button.dd-editor-bottom-save{margin-top:12px}
