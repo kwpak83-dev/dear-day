@@ -5332,3 +5332,16 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-photo-saturation-scale>:nth-child(2){text-align:center}
 .dd-hero-photo-saturation-scale>:last-child{text-align:right}
 .dd-single-photo-controls label.dd-hero-photo-saturation:has(input[type="range"]){grid-template-columns:minmax(0,1fr)}
+
+/* Keep the native file control over the visible action for keyboard and OS pickers. */
+.create-page .dd-photo-file-picker{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0;padding:7px 10px;border:1px solid #e9d8ce;border-radius:9px;background:#fff;font-size:12px;font-weight:400;color:#697385}
+.create-page .dd-couple-photo-file-picker .dd-photo-file-picker{padding:0;border:0}
+.create-page .dd-photo-file-control{position:relative;display:inline-flex;min-width:0}
+.create-page .dd-photo-file-action{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border:1px solid #e2c3b5;border-radius:7px;background:#f8ded3;color:#704a3d;font-weight:600;box-sizing:border-box}
+.create-page .dd-photo-file-control > input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.create-page .dd-photo-file-control > input[type=file]::file-selector-button{width:100%;height:100%;margin:0;padding:0}
+.create-page .dd-photo-file-control > input[type=file]:disabled{cursor:default}
+.create-page .dd-photo-file-control:has(input:disabled) .dd-photo-file-action{opacity:.55}
+.create-page .dd-photo-file-control:has(input:focus-visible) .dd-photo-file-action{outline:2px solid #23439a;outline-offset:2px}
+.create-page .dd-photo-file-registered{color:#367052}
+.create-page .dd-photo-file-error{flex-basis:100%;color:#a32d31;overflow-wrap:anywhere}

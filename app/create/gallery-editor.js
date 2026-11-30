@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { preparePhoto } from "../../lib/prepare-photo";
+import PhotoFilePicker from "../../components/photo-file-picker";
 
 const LIMIT = 20;
 export default function GalleryEditor({ slug, disabled, onSaveInvitation, onBusyChange, onPhotosChange }) {
@@ -195,7 +196,7 @@ export default function GalleryEditor({ slug, disabled, onSaveInvitation, onBusy
     <h2 id="gallery-title">우리의 순간들 <small>{photos.length} / 20</small></h2>
     <p><span style={{fontSize:"calc(1em - 1px)"}}>우리의 소중한 순간들을 사진으로 채워 보세요. (최대 20장)</span><br /><span style={{display:"inline-block",marginTop:5,fontSize:11,lineHeight:1.5,color:"#72849A"}}>회사 게시용 초대장에도 활용하려면 사진을 4장 이상 등록해 주세요.</span></p>
     {!slug ? <><p>초대장을 한 번 저장한 뒤 갤러리를 시작할 수 있어요.</p><button type="button" className="save-button" disabled={disabled} onClick={() => onSaveInvitation()}>초대장 저장하고 시작</button></> : <>
-      <label className="form-field"><span>갤러리 사진 추가</span><input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={locked} onChange={selectPhotos} aria-describedby="gallery-help" /></label>
+      <label className="form-field"><span>갤러리 사진 추가</span><PhotoFilePicker multiple count={photos.length} limit={LIMIT} uploading={Boolean(progress)} accept="image/jpeg,image/png,image/webp" disabled={locked || photos.length >= LIMIT} onChange={selectPhotos} aria-label="갤러리 사진 추가" aria-describedby="gallery-help" /></label>
       <p id="gallery-help">최대 20장 · JPG, PNG, WEBP · 사진당 15MB 이하<br />사진 아래 ‘순서 이동’을 누른 채 원하는 위치로 끌어 놓으세요.</p>
       {progress && <div className="gallery-progress" role="status"><span>{progress.label} {progress.done + 1} / {progress.total}</span><progress value={progress.done} max={progress.total} /></div>}
       {pending > 0 && <p>{pending}장 처리 대기 중이에요. 미완료 업로드는 15분 후 새로고침하면 정리돼요.</p>}
