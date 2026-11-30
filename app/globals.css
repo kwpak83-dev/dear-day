@@ -5354,3 +5354,9 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 
 /* Keep the customer notice textarea at its configured size. */
 .create-page textarea[data-notice-field="body"]{resize:none}
+
+/* Compact editor save/restore feedback above the bottom save action. */
+.create-page p.dd-editor-save-notice{margin:12px 0 0;font-size:12px;font-weight:400;line-height:1.6;color:#777;text-align:left}
+.create-page p.dd-editor-save-notice.is-success{color:#56816b}
+.create-page p.dd-editor-save-notice.is-error{color:#b74444}
+.create-page p.dd-editor-save-notice + button.dd-editor-bottom-save{margin-top:12px}
