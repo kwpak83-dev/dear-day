@@ -21,6 +21,7 @@ function fixture() {
     kakaoSaveBusy: { current: null },
     confirmedKakaoUpload: { current: null },
     photoBusy: { current: false },
+    setPhotoUploadTarget() {},
     setUploadingPhoto() {},
     setKakaoSharePhotoNotice() {},
     setInvitation(update) { imageUrl = update({}).kakaoShareImageUrl; },

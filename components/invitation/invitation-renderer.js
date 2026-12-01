@@ -25,12 +25,13 @@ export const TEMPLATE_REGISTRY = {
   [TEMPLATE_IDS.modern]: ModernTemplate,
 };
 
-export default function InvitationRenderer({ invitation, eventKind, eventTypeConfig, templateId, templateConfig, templateAssets, userBgmUrl, placeActions, afterMessage, children, previewSection }) {
+export default function InvitationRenderer({ invitation, eventKind, eventTypeConfig, templateId, templateConfig, templateAssets, userBgmUrl, placeActions, afterMessage, children, previewSection, heroDemo = true }) {
   const Template = TEMPLATE_REGISTRY[templateId] || ClassicTemplate;
   const basePresentation = getInvitationPresentation(invitation, eventKind);
   const matrixFields = eventTypeConfig?.fields || {};
   const presentation = {
     ...basePresentation,
+    heroTextContext: { invitation, fields: matrixFields, allowDemo: heroDemo },
     ...(matrixFields.subject?.state === "none" ? { title: "", heroTitle: "" } : {}),
     ...(matrixFields.host?.state === "none" ? { detail: "" } : {}),
     ...(matrixFields.schedule?.state === "none" ? { eventDate: "", eventTime: "", heroSchedule: "", schedule: "" } : {}),

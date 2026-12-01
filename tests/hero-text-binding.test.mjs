@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { composeHeroTextLayers, editHeroEnglishName, formatHeroSchedule, heroEnglishRoles, heroScheduleFormats, mergeHeroEnglishNames,
+  normalizeHeroBinding, normalizeHeroBoundOverrides, resolveHeroText } from '../lib/hero-text-binding.js';
+import { mergeCompletedTemplateSamples, sampleContentToInvitation } from '../lib/completed-template-sample.js';
+
+const layer = (target, options = {}) => ({
+  id: 'layer-1', text: 'DEMO', source: 'name',
+  binding: { type: 'name', target, ...options },
+});
+const context = (eventKind, invitation, rest = {}) => ({ eventKind, heroTextContext: { invitation, ...rest } });
+const wedding = {
+  groomLastName: '박', groomFirstName: '정우', brideLastName: '김', brideFirstName: '수지',
+  heroEnglishNames: { groom: { lastName: 'Park', firstName: 'Jungwoo' }, bride: { firstName: 'Suzy' } },
+};
+test('bound names support the six event kinds, ordering, initials, lines and optional parts', () => {
+  for (const [kind, target] of [['wedding','groom'],['first_birthday','childName'],['birthday','person1Name'],
+    ['milestone_birthday','person1Name'],['gathering','hostName'],['opening','person1Name']]) {
+    assert.equal(resolveHeroText(layer(target), context(kind, { [target]: '김민수' })), '김민수');
+  }
+  const value = context('wedding', wedding);
+  assert.equal(resolveHeroText(layer('groom', { format: 'characters' }), value), '박\n정\n우');
+  assert.equal(resolveHeroText(layer('groom', { format: 'lines' }), value), '박\n정우');
+  assert.equal(resolveHeroText(layer('groom', { language: 'en', format: 'reverse', casing: 'upper' }), value), 'JUNGWOO PARK');
+  assert.equal(resolveHeroText(layer('couple', { language: 'en', format: 'initials', casing: 'lower', separator: '\n&\n' }), value), 'p.j\n&\ns');
+  assert.equal(resolveHeroText(layer('bride', { language: 'en' }), value), 'Suzy');
+  assert.deepEqual(heroEnglishRoles([layer('groom', { language: 'en' }), {...layer('bride',{language:'en'}), visible:false}]), ['groom']);
+  assert.deepEqual(heroEnglishRoles([layer('couple', { language: 'en' })], {'layer-1':{visible:false}}), []);
+  assert.deepEqual(heroEnglishRoles([layer('couple', { language: 'en' })]), ['groom','bride']);
+});
+test('schedule parsing validates civil dates and handles missing portions without a timezone conversion', () => {
+  const format = (key, date, time) => formatHeroSchedule(date, time, heroScheduleFormats[key][1]);
+  assert.equal(format('classic','2026-12-05','14:00'), '2026. 12. 05 SAT');
+  assert.equal(format('long','2024-02-29',''), 'February 29, 2024');
+  assert.equal(format('date','2026-02-29',''), '');
+  assert.equal(format('date','2026-04-30',''), '2026.04.30');
+  assert.equal(format('date','2026-04-31',''), '');
+  assert.equal(format('weekdayTime','2026-12-05','00:00'), 'SAT, 12AM');
+  assert.equal(format('weekdayTime','2026-12-05','12:09'), 'SAT, 12:09PM');
+  assert.equal(format('koreanShort','','14:00'), '오후 2시');
+  assert.equal(format('numeric','2026-12-05','24:00'), '2026.12.05');
+  assert.equal(format('time','2026-12-05','14:00'), '14:00');
+  assert.equal(format('weekday','2026-12-05',''), '토요일');
+  assert.equal(normalizeHeroBinding({type:'schedule',preset:'custom',format:'{unknown}'}), null);
+  assert.equal(formatHeroSchedule('2026-12-05','14:00','{YYYY}\n{HH}:{mm}'), '2026\n14:00');
+});
+test('preserves legacy display, blank overrides and preset scope, while suppressing public demo and hidden inputs', () => {
+  const current = layer('groom');
+  const invitation = { ...wedding, heroPresetId:'p1', heroTextOverrides:{'layer-1':'old ignored'},
+    heroBoundTextOverrides:{p1:{'layer-1':''},p2:{'layer-1':'different'}} };
+  const view = context('wedding', invitation);
+  assert.equal(resolveHeroText(current, view), '');
+  assert.equal(resolveHeroText({...current,binding:null}, {...view,heroName:'legacy'}), 'legacy');
+  assert.equal(resolveHeroText({...current,binding:null,source:'custom',text:'fixed'}, view), 'fixed');
+  assert.equal(resolveHeroText(current, context('wedding',{...invitation,heroPresetId:'p2'})), 'different');
+  const restored = {...invitation,heroBoundTextOverrides:{p2:{'layer-1':'different'}}};
+  assert.equal(resolveHeroText(current, context('wedding',restored)), '박정우');
+  assert.equal(resolveHeroText(current, context('wedding',restored,{fields:{subject:{state:'none'}}})), '');
+  assert.equal(resolveHeroText(current, context('wedding',{}, {allowDemo:false})), '');
+  assert.equal(resolveHeroText(current, context('wedding',{})), 'DEMO');
+  assert.equal(resolveHeroText({id:'b',text:'Demo',binding:{type:'field',target:'venueDetail'}},
+    context('opening',{venueAddress:'기본',venueDetail:'상세'})), '상세');
+  assert.deepEqual(normalizeHeroBoundOverrides({p1:{'layer-1':'',invalid:8}}), {p1:{'layer-1':''}});
+});
+test('samples inherit field by field, preserve an explicit blank, and restore common values on deletion', () => {
+  const common = {groom:{lastName:'Park',firstName:'Jungwoo'},bride:{firstName:'Suzy'}};
+  const partial = {groom:{firstName:''}};
+  assert.deepEqual(mergeHeroEnglishNames(common, partial), {groom:{lastName:'Park',firstName:''},bride:{firstName:'Suzy'}});
+  const restored = editHeroEnglishName(partial,'groom','firstName',undefined);
+  assert.deepEqual(mergeHeroEnglishNames(common, restored), common);
+  const sample = mergeCompletedTemplateSamples({heroEnglishNames:common},{heroEnglishNames:partial});
+  assert.deepEqual(sampleContentToInvitation(sample,'wedding').heroEnglishNames, mergeHeroEnglishNames(common,partial));
+  assert.equal(sampleContentToInvitation(sample,'first_birthday').heroEnglishNames, undefined);
+});
+
+test('design overrides are preset scoped and cannot supply a binding', () => {
+  const original = { id: 'layer-1', text: 'Fixed', source: 'custom', x: 40 };
+  const invitation = { heroPresetId: 'new', heroLayerOverridesPresetId: 'old',
+    heroLayerOverrides: { 'layer-1': { x: 90, binding: layer('groom').binding } },
+    heroExtraTextLayers: [{ ...layer('bride'), id: 'extra' }] };
+  const [foreign, extra] = composeHeroTextLayers([original], invitation);
+  assert.equal(foreign.x, 40);
+  assert.equal(extra.binding, null);
+  const [active] = composeHeroTextLayers([original], { ...invitation, heroPresetId: 'old' });
+  assert.equal(active.x, 90);
+  assert.equal(active.binding, null);
+});
+
+test('legacy text accepted on the cover is also recognized by the editor after binding opt-in', () => {
+  const invitation = { ...wedding, heroPresetId: 'p1', heroTextOverrides: { 'layer-1': '' } };
+  for (const source of ['host', 'note', 'custom']) {
+    const current = { ...layer('groom'), source };
+    assert.equal(resolveHeroText(current, context('wedding', invitation)), '');
+  }
+  assert.equal(resolveHeroText({ ...layer('groom'), source: 'schedule' }, context('wedding', invitation)), '박정우');
+});

@@ -1,3 +1,4 @@
+import { resolveHeroText } from "../../lib/hero-text-binding";
 import HeroIntro from "./hero-intro";
 import HeroFontGate from "./hero-font-gate";
 import { backgroundPatternStyle } from "../../lib/background-patterns";
@@ -416,10 +417,10 @@ export function TemplateConfigHeroLayers({ config, assets = {}, presentation = {
         display:"block",width:"100%",height:"auto",
       }}/></picture>)}
     </div>}
-    {Array.isArray(config?.hero?.textLayers) && config.hero.textLayers.some((layer) => (layer.source && layer.source !== "custom") || layer.text?.trim()) && <>
+    {Array.isArray(config?.hero?.textLayers) && config.hero.textLayers.some((layer) => layer.binding || (layer.source && layer.source !== "custom") || layer.text?.trim()) && <>
       <HeroFontGate className="dd-template-hero-text-layers" fonts={config.hero.textLayers.filter(layer => layer.visible !== false).map(layer => { const font = getHeroFont(layer.fontId); return `${font.style || "normal"} ${font.weight ?? (layer.fontWeight === 700 ? 700 : 400)} 16px ${font.family}`; })}>
-        {config.hero.textLayers.filter((layer) => layer.visible !== false && ((layer.source && layer.source !== "custom") || layer.text?.trim())).map((layer) => {
-          const boundText = layer.source === "title" ? (presentation.heroTitle || presentation.title) : layer.source === "name" ? presentation.heroName : layer.source === "full_name" ? presentation.heroFullName : layer.source === "event_title" ? presentation.heroEventTitle : layer.source === "event_subtitle" ? presentation.heroEventSubtitle : layer.source === "parent1" ? presentation.heroParent1 : layer.source === "parent2" ? presentation.heroParent2 : layer.source === "host" ? presentation.heroHostName : layer.source === "note" ? presentation.note : layer.source === "schedule" ? presentation.heroSchedule : layer.source === "venue" ? presentation.venue : layer.source === "venue_detail" ? presentation.addressDetail : layer.text;
+        {config.hero.textLayers.filter((layer) => layer.visible !== false && (layer.binding || (layer.source && layer.source !== "custom") || layer.text?.trim())).map((layer) => {
+          const boundText = resolveHeroText(layer, presentation);
           if (!boundText?.trim()) return null;
           const birthdayTitle = presentation.eventKind === "first_birthday"
             ? boundText.match(/^(\S+)(의\s+첫\s*번째\s+생일)$/) : null;
