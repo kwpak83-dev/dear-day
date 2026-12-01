@@ -71,6 +71,7 @@ export default function MyInvitations() {
       document.removeEventListener("keydown", escape);
     };
   }, [openMenu]);
+  const [alphaNoticeKey, setAlphaNoticeKey] = useState("");
   const [events, setEvents] = useState([]);
   const [retentionNotices, setRetentionNotices] = useState([]);
   const [notice, setNotice] = useState("초대장을 불러오는 중이에요.");
@@ -91,6 +92,9 @@ export default function MyInvitations() {
       const response = await fetch("/api/events", { headers: { Authorization: `Bearer ${session.access_token}` } });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { if (response.status === 401) setLoginRequired(true); return setNotice(result.error || "초대장을 불러오지 못했어요."); }
+      const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const key = `dd-alpha-hero-notice-v1:${session.user.id}:${day}`;
+      try { if (!localStorage.getItem(key)) setAlphaNoticeKey(key); } catch { setAlphaNoticeKey(key); }
       setEvents(result.events || []); setNotice(result.events?.length ? "" : "저장한 초대장이 아직 없어요.");
       const noticeResponse = await fetch("/api/retention/notices", { headers: { Authorization: `Bearer ${session.access_token}` } });
       if (noticeResponse.ok) { const payload = await noticeResponse.json().catch(() => ({})); setRetentionNotices(payload.notices || []); }
@@ -218,6 +222,16 @@ export default function MyInvitations() {
         </div>
       </article>)}</div>
     </section>
+    {alphaNoticeKey && !loginRequired && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="alpha-hero-notice-title">
+      <div className="delete-invitation-modal" style={{ textAlign: "center", maxWidth: 420 }}>
+        <h2 id="alpha-hero-notice-title">알파테스트 서비스 업데이트 안내</h2>
+        <p>더욱 편리한 초대장 제작을 위해 표지 디자인 및 정보 자동 연동 기능을 개선하고 있습니다.</p>
+        <p>업데이트 과정에서 기존에 제작하거나 발행하신 초대장의 표지 문구 및 디자인이 일부 변경될 수 있습니다.</p>
+        <p><strong>카카오톡 공유 또는 초대장 링크 전달 전, 전체 초대장의 내용과 디자인을 반드시 확인해 주세요.</strong></p>
+        <p>알파테스트에 참여해 주셔서 감사합니다.<br />Dear Day · 디어데이</p>
+        <div><button type="button" autoFocus className="restore-action" style={{ flex: 1 }} onClick={() => { try { localStorage.setItem(alphaNoticeKey, "1"); } catch {} setAlphaNoticeKey(""); }}>확인했습니다</button></div>
+      </div>
+    </div>}
     {publicationTarget && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="publication-state-title">
       <div className="delete-invitation-modal">
         <h2 id="publication-state-title">{publicationTarget.status === "published" ? "이 초대장의 발행을 중지할까요?" : "이 초대장을 다시 발행할까요?"}</h2>
