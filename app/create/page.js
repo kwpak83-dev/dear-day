@@ -1713,7 +1713,7 @@ export default function CreateInvitation() {
             </div>;
           })}
         </div>}
-        {section.id === "basic" && invitation.eventKind === "wedding" && <HeroEnglishNameFields roles={heroEnglishRoles(selectedHero?.config?.textLayers, activeHeroLayerOverrides(invitation))} value={invitation.heroEnglishNames} onChange={(role,field,text)=>setInvitation(current=>({...current,heroEnglishNames:editHeroEnglishName(current.heroEnglishNames,role,field,text)}))} />}
+        {section.id === "basic" && invitation.eventKind === "wedding" && <HeroEnglishNameFields creator roles={heroEnglishRoles(selectedHero?.config?.textLayers, activeHeroLayerOverrides(invitation))} value={invitation.heroEnglishNames} onChange={(role,field,text)=>setInvitation(current=>({...current,heroEnglishNames:editHeroEnglishName(current.heroEnglishNames,role,field,text)}))} />}
         {section.rows.map((row, rowIndex) => invitation.eventKind === "wedding" && section.id === "basic" && rowIndex < 3 ? null : row.length > 1 ? <div className="field-grid" key={rowIndex}>{row.map(renderConfigField)}</div> : row.map(renderConfigField))}</div></div></details>)}
         <div >
         {accountConfig.enabled && <details ref={accountDisclosureRef} className="dd-custom-accordion"><summary><span><strong>💝 {accountConfig.sectionLabel}</strong><small>은행 및 계좌 정보를 입력해요.</small></span><span className="dd-accordion-chevron" aria-hidden="true">⌄</span></summary><div className="dd-accordion-body">
