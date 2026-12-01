@@ -34,7 +34,7 @@ export default function MemberInvitations({member,token}){
    <button type="button" style={{...button,position:"fixed",top:12,right:16,zIndex:20002}} onClick={()=>{setPreview(null);setToast("");}}>미리보기 닫기 ✕</button>
    <div style={{width:"min(390px,100%)",margin:"0 auto",background:"#fff",overflow:"hidden"}} onClickCapture={blockAction} onKeyDownCapture={e=>{if(e.key==="Enter"||e.key===" ")blockAction(e);}}>
     <TemplatePreviewCanvas fixedDesignWidth>
-     <InvitationRenderer invitation={invitation} eventKind={preview.event.kind} eventTypeConfig={preview.eventTypeConfig} templateId={preview.event.templateId} templateConfig={preview.templateConfig} templateAssets={preview.templateAssets} placeActions={<><AddressCopy invitation={invitation}/><InvitationMap address={invitation.venueAddress} venue={invitation.venue} staticView deferUntilVisible/></>}>
+     <InvitationRenderer heroDemo={false} invitation={invitation} eventKind={preview.event.kind} eventTypeConfig={preview.eventTypeConfig} templateId={preview.event.templateId} templateConfig={preview.templateConfig} templateAssets={preview.templateAssets} placeActions={<><AddressCopy invitation={invitation}/><InvitationMap address={invitation.venueAddress} venue={invitation.venue} staticView deferUntilVisible/></>}>
       <div className="public-invitation-sections">
        <ParentsIntro invitation={invitation} eventKind={preview.event.kind}/>
        <GrowthTimeline invitation={invitation} eventKind={preview.event.kind}/>

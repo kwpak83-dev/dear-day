@@ -1,3 +1,4 @@
+import { composeHeroTextLayers } from "../../../../lib/hero-text-binding";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getTemplateAssetReferences, resolveTemplateAssetUrls, applySaleTemplateStyles } from "../../../../lib/template-config";
@@ -73,7 +74,7 @@ export async function GET(request){
     const {data:files}=await db.storage.from("template-assets").list("hero-decoration-library",{limit:1000});
     for(const file of files||[]){const id=file.name.split(".")[0];if(ids.has(id)&&!decorationPaths.has(id))decorationPaths.set(id,"hero-decoration-library/"+file.name);}
    }
-   templateConfig={...(templateConfig||{}),hero:{...(templateConfig?.hero||{}),...heroPreset.config,intro:{...(heroPreset.config.intro||{}),...(settings.heroIntroOverrides||{})},textLayers:[...(heroPreset.config.textLayers||[]),...(Array.isArray(settings.heroExtraTextLayers)?settings.heroExtraTextLayers.slice(0,20):[])].map(l=>({...l,...(settings.heroLayerOverrides?.[l.id]||{}),text:typeof settings.heroTextOverrides?.[l.id]==="string"?settings.heroTextOverrides[l.id].slice(0,200):l.text})),frameAssetId:frame?.id||null,backgroundAssetId:background?.id||null}};
+   templateConfig={...(templateConfig||{}),hero:{...(templateConfig?.hero||{}),...heroPreset.config,intro:{...(heroPreset.config.intro||{}),...(settings.heroIntroOverrides||{})},textLayers:composeHeroTextLayers(heroPreset.config?.textLayers, {...settings,heroPresetId:event.hero_preset_id}),frameAssetId:frame?.id||null,backgroundAssetId:background?.id||null}};
    for(const [id,path] of decorationPaths)templateAssets[id]=db.storage.from("template-assets").getPublicUrl(path).data.publicUrl;
    for(const l of layers){if(typeof l.assetId==="string"&&l.mobileAssetPath===`hero-decoration-library/${l.assetId}-mobile.webp`)templateAssets[l.assetId+":mobile"]=db.storage.from("template-assets").getPublicUrl(l.mobileAssetPath).data.publicUrl;}
    for(const asset of [frame,background])if(asset)templateAssets[asset.id]=db.storage.from(asset.storage_bucket).getPublicUrl(asset.storage_path).data.publicUrl;

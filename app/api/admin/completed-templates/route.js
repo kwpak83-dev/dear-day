@@ -1,3 +1,4 @@
+import { normalizeHeroEnglishNames } from "../../../../lib/hero-text-binding";
 import { normalizeTimelineSampleClipart } from "../../../../lib/timeline-clipart";
 import { normalizeProgram, validateProgram } from "../../../../lib/invitation-program";
 import { normalizeCoupleIntro, normalizeLoveStory } from "../../../../lib/wedding-story";
@@ -30,6 +31,7 @@ const cleanSampleContent=(value)=>{
     ...(s.program === undefined ? {} : {program:normalizeProgram(s.program)}),hero_image_url:text("hero_image_url",2000),child_name:text("child_name",80),child_last_name:text("child_last_name",80),child_first_name:text("child_first_name",80),birth_date:text("birth_date",40),parent1_name:text("parent1_name",80),parent2_name:text("parent2_name",80),
     ...Object.fromEntries([1,2].flatMap(n=>[["focus_x",50,0,100],["focus_y",50,0,100],["zoom",100,100,200]].flatMap(([key,def,min,max])=>{const field=`parent${n}_photo_${key}`;if(s[field]===undefined||s[field]===null||s[field]==="")return [];const v=Number(s[field]);return [[field,Number.isFinite(v)?Math.min(max,Math.max(min,v)):def]];}))),
     parents_intro_enabled:s.parents_intro_enabled===true,parent1_photo_url:text("parent1_photo_url",2000),parent1_intro:text("parent1_intro",160),parent2_photo_url:text("parent2_photo_url",2000),parent2_intro:text("parent2_intro",160),parent1_phone:text("parent1_phone",80),parent2_phone:text("parent2_phone",80),person1_phone:text("person1_phone",80),host_phone:text("host_phone",80),host_name:text("host_name",80),person1_name:text("person1_name",80),event_title:text("event_title",160),event_subtitle:text("event_subtitle",160),manager_phone:text("manager_phone",80),manager_name:text("manager_name",80),host1_phone:text("host1_phone",80),host1_name:text("host1_name",80),host2_phone:text("host2_phone",80),host2_name:text("host2_name",80),
+    ...(Object.hasOwn(s,"heroEnglishNames") ? {heroEnglishNames:normalizeHeroEnglishNames(s.heroEnglishNames)} : {}),
     groom_name:text("groom_name",80),groom_last_name:text("groom_last_name",80),groom_first_name:text("groom_first_name",80),bride_name:text("bride_name",80),bride_last_name:text("bride_last_name",80),bride_first_name:text("bride_first_name",80),groom_phone:text("groom_phone",80),bride_phone:text("bride_phone",80),
     groom_father_name:text("groom_father_name",80),groom_mother_name:text("groom_mother_name",80),bride_father_name:text("bride_father_name",80),bride_mother_name:text("bride_mother_name",80),groom_father_phone:text("groom_father_phone",80),groom_mother_phone:text("groom_mother_phone",80),bride_father_phone:text("bride_father_phone",80),bride_mother_phone:text("bride_mother_phone",80),
     event_date:text("event_date",40),event_time:text("event_time",40),venue:text("venue",200),venue_address:text("venue_address",500),venue_building:text("venue_building",200),venue_detail:text("venue_detail",200),
@@ -59,7 +61,7 @@ export async function GET(request){
   const a=await getAdmin(request); if(a.error)return json({error:a.error},a.status);
   const [{data,error},{data:heroes},{data:bodies}]=await Promise.all([
     a.client.from("completed_templates").select("*").order("sort_order").order("created_at"),
-    a.client.from("hero_presets").select("id,name,status,is_visible,event_kind").order("sort_order"),
+    a.client.from("hero_presets").select("id,name,status,is_visible,event_kind,config").order("sort_order"),
     a.client.from("templates").select("id,name,status,is_visible,event_kind,current_sale_version_id").order("sort_order")
   ]);
   if(error)return json({error:"완성 템플릿 목록을 불러오지 못했어요."},500);
@@ -89,10 +91,11 @@ export async function PATCH(request){
   const b=await request.json().catch(()=>null); if(!uuid.test(b?.id||""))return json({error:"완성 템플릿을 확인해 주세요."},400);
   const programError=validateProgram(b?.sample_content?.program);if(programError)return json({error:programError},400);
   const f=fields(b); if(!f)return json({error:fieldError(b)},400);
-  if(b?.sample_content?.program===undefined){
+  if(b?.sample_content?.program===undefined || b?.sample_content?.heroEnglishNames===undefined){
     const {data:existing,error:existingError}=await a.client.from("completed_templates").select("sample_content").eq("id",b.id).maybeSingle();
     if(existingError)return json({error:"기존 샘플을 확인하지 못했어요."},500);
-    if(existing?.sample_content?.program!==undefined)f.sample_content.program=normalizeProgram(existing.sample_content.program);
+    if(b?.sample_content?.heroEnglishNames===undefined && existing?.sample_content?.heroEnglishNames!==undefined)f.sample_content.heroEnglishNames=normalizeHeroEnglishNames(existing.sample_content.heroEnglishNames);
+    if(b?.sample_content?.program===undefined && existing?.sample_content?.program!==undefined)f.sample_content.program=normalizeProgram(existing.sample_content.program);
   }
   const {data:matrix,error:matrixError}=await a.client.from("event_type_configs").select("fields").eq("kind",completedTemplateCategoryToEventKind(f.category)).maybeSingle();
   if(matrixError)return json({error:"행사 유형 설정을 확인하지 못했어요."},500);
