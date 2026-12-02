@@ -94,3 +94,30 @@ test('legacy text accepted on the cover is also recognized by the editor after b
   }
   assert.equal(resolveHeroText({ ...layer('groom'), source: 'schedule' }, context('wedding', invitation)), '박정우');
 });
+
+test('additional schedule presets preserve minute precision and multiline output', () => {
+  const cases = {
+    compactWeekdayTime: '12.05 SAT 2PM',
+    compactEnglishTime: 'DEC 05 2PM',
+    compactEnglishWeekdayTime: 'DEC 05 SAT 2PM',
+    compactNumericTime: '12.05 (SAT) 14:00',
+    longUpperTime: 'DECEMBER 5, 2PM',
+    fullWeekdayTime: '2026.12.05 SAT 2PM',
+    koreanCompactWeekday: '12.05 (토) 오후 2시',
+    koreanMonthWeekday: '12월 5일 (토) 오후 2시',
+    compactWeekdayLines: '12.05\nSAT 2PM',
+    englishWeekdayLines: 'DEC 05\nSATURDAY · 2PM',
+  };
+  const format = (key, date, time) => formatHeroSchedule(date, time, heroScheduleFormats[key][1]);
+  for (const [key, expected] of Object.entries(cases)) {
+    assert.deepEqual(normalizeHeroBinding({type:'schedule',preset:key}), {type:'schedule',preset:key});
+    assert.equal(format(key,'2026-12-05','14:00'), expected);
+    assert.equal(format(key,'',''), '');
+  }
+  assert.equal(format('compactWeekdayTime','2026-12-05','00:30'), '12.05 SAT 12:30AM');
+  assert.equal(format('compactEnglishTime','2026-12-05','12:05'), 'DEC 05 12:05PM');
+  assert.equal(format('koreanCompactWeekday','2026-12-05','14:30'), '12.05 (토) 오후 2시 30분');
+  assert.equal(format('compactWeekdayLines','2026-12-05',''), '12.05\nSAT');
+  assert.equal(format('englishWeekdayLines','2026-12-05',''), 'DEC 05\nSATURDAY');
+  assert.equal(format('englishWeekdayLines','','14:30'), '· 2:30PM');
+});
