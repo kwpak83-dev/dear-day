@@ -3607,3 +3607,11 @@
  .landing-v2 .dd-features .dd-feature-theme .dd-feature-copy > h3 + p,
  .landing-v2 .dd-features .dd-feature-theme .dd-feature-copy > .dd-feature-pill{display:none!important}
 }
+
+/* Feature 02: mobile-only concise copy; preserve desktop and title underline. */
+.landing-v2 .dd-program-mobile-copy{display:none}
+@media(max-width:800px){
+ .landing-v2 .dd-program-desktop-copy{display:none!important}
+ .landing-v2 .dd-program-mobile-copy{display:inline!important}
+ .landing-v2 .dd-features .dd-feature-program .dd-feature-copy > .dd-feature-pill{display:none!important}
+}
