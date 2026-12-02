@@ -3684,3 +3684,30 @@
  .landing-v2 .dd-feature-occasions h3 .dd-occasions-mobile-copy{display:inline!important}
  .landing-v2 .dd-feature-occasions .dd-feature-checks .dd-occasions-mobile-copy{display:flex!important}
 }
+
+/* Shared mobile brand header sizing across landing, collection and member pages. */
+@media(max-width:800px){
+ .landing-v2 .landing-header,
+ .dd-collection-page.dd-showcase-page .dd-showcase-header,
+ .my-page.member-page .dd-member-topbar{
+  height:56px!important;min-height:56px!important;max-height:56px!important;
+ }
+ .landing-v2 .landing-header .landing-brand .dearday-logo.dearday-logo--wordmark,
+ .landing-v2 .landing-header .landing-brand .dearday-logo-wordmark-image,
+ .dd-collection-page.dd-showcase-page .dd-showcase-brand .dearday-logo.dearday-logo--wordmark,
+ .dd-collection-page.dd-showcase-page .dd-showcase-brand .dearday-logo-wordmark-image,
+ .my-page.member-page .dd-member-topbar .dd-member-brand,
+ .my-page.member-page .dd-member-topbar .dd-member-brand .dearday-logo.dearday-logo--wordmark,
+ .my-page.member-page .dd-member-topbar .dd-member-brand .dearday-logo-wordmark-image{
+  width:145px!important;height:36.25px!important;max-width:145px!important;max-height:36.25px!important;object-fit:contain!important;
+ }
+ .landing-v2 .landing-header .landing-mobile-invitations svg,
+ .dd-collection-page.dd-showcase-page .dd-showcase-invitations svg,
+ .my-page.member-page .dd-member-topbar .dd-member-envelope svg{
+  width:29.25px!important;height:29.25px!important;
+ }
+ .landing-v2 .landing-header .landing-menu::after,
+ .dd-collection-page.dd-showcase-page .dd-showcase-menu-toggle::after{font-size:25px!important}
+ .my-page.member-page .dd-member-topbar .dd-member-menu-toggle span{width:22px!important}
+ .landing-v2 .landing-hero.dd-cinematic-hero{height:calc(100svh - 56px)!important}
+}
