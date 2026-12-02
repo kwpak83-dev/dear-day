@@ -3711,3 +3711,10 @@
  .my-page.member-page .dd-member-topbar .dd-member-menu-toggle span{width:22px!important}
  .landing-v2 .landing-hero.dd-cinematic-hero{height:calc(100svh - 56px)!important}
 }
+
+/* Mobile feature intro: highlight the closing phrase and tighten the first-section gap. */
+@media(max-width:800px){
+ .landing-v2 .dd-features-heading .dd-features-heading-highlight{background:linear-gradient(to top,#ffe88a 0 24%,transparent 24% 100%);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+ .landing-v2 .dd-features-heading{margin-bottom:8px}
+ .landing-v2 .dd-features-heading h2{margin-bottom:0}
+}
