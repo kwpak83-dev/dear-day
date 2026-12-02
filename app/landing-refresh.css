@@ -3676,3 +3676,11 @@
  .landing-v2 .dd-features .dd-feature-occasions .dd-feature-copy{padding-bottom:5px!important}
  .landing-v2 .dd-features .dd-feature-occasions .dd-feature-copy > .dd-feature-checks{margin-bottom:5px!important}
 }
+
+/* Feature 08: mobile copy emphasizes invitations beyond weddings. */
+.landing-v2 .dd-feature-occasions .dd-occasions-mobile-copy{display:none!important}
+@media(max-width:800px){
+ .landing-v2 .dd-feature-occasions .dd-occasions-desktop-copy{display:none!important}
+ .landing-v2 .dd-feature-occasions h3 .dd-occasions-mobile-copy{display:inline!important}
+ .landing-v2 .dd-feature-occasions .dd-feature-checks .dd-occasions-mobile-copy{display:flex!important}
+}
