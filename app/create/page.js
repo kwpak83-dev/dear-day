@@ -143,6 +143,18 @@ const GATHERING_MESSAGE_EXAMPLES = [
   { label: "워크숍·단합 행사", text: "일상에서 잠시 벗어나\n서로를 알아가고 소통하는\n시간을 준비했습니다.\n\n함께 웃고 즐기며\n더욱 가까워지는 시간이 되길 바랍니다." },
   { label: "공연·발표회·전시회", text: "정성과 열정을 담아 준비한\n특별한 순간에 초대합니다.\n\n소중한 발걸음으로 함께해 주시고\n따뜻한 응원과 격려를 보내주세요." },
 ];
+const OPENING_MESSAGE_EXAMPLES = [
+  { label: "정중한 개업 인사", text: "많은 분들의 관심과 응원 덕분에\n새로운 시작을 하게 되었습니다.\n\n바쁘시더라도 귀한 발걸음 하시어\n축하와 격려를 보내주시면 감사하겠습니다." },
+  { label: "새로운 시작", text: "오랜 시간 꿈꾸고 준비해 온\n새로운 시작을 여러분과 함께하려 합니다.\n\n설레는 첫걸음에 함께해 주세요." },
+  { label: "감사의 마음", text: "늘 따뜻한 응원과 격려를 보내주신\n소중한 분들께 감사드립니다.\n\n감사의 마음을 담아 마련한 자리에\n여러분을 초대합니다." },
+  { label: "따뜻하고 감성적인 초대", text: "작은 꿈에서 시작된 이야기가\n드디어 새로운 공간으로 피어납니다.\n\n소중한 분들과 함께\n그 첫 순간을 나누고 싶습니다." },
+  { label: "심플한 오픈 인사", text: "설레는 마음으로 준비한 공간이\n드디어 문을 엽니다.\n\n새로운 시작에 함께해 주세요!" },
+  { label: "친근하고 밝은 초대", text: "드디어 오픈합니다!\n\n정성을 다해 준비한 공간에서\n반가운 얼굴들을 만나고 싶습니다.\n부담 없이 놀러 오세요!" },
+  { label: "그랜드 오픈", text: "GRAND OPEN\n\n오랜 준비 끝에 새로운 출발을 합니다.\n특별한 시작을 함께 축하해 주시고\n따뜻한 응원을 보내주세요." },
+  { label: "이전·리뉴얼 오픈", text: "더욱 새로운 모습으로\n여러분을 만나 뵙게 되었습니다.\n\n한층 더 정성을 담아 준비한 공간에서\n소중한 분들을 기다리겠습니다." },
+  { label: "카페·감성 공간 오픈", text: "향긋한 커피 한 잔과\n잠시 쉬어갈 수 있는 따뜻한 공간.\n\n정성을 담아 준비한 이곳에서\n여러분과 소소한 행복을 나누고 싶습니다." },
+  { label: "매장·음식점 오픈", text: "좋은 것들을 함께 나누고 싶은 마음으로\n정성껏 준비했습니다.\n\n기분 좋은 만남과 즐거운 시간이 있는 곳,\n그 첫날에 여러분을 초대합니다." },
+];
 function HeroEditorPreview({ invitation, eventKind, templateId, templateConfig, templateAssets, fitHeight = false }) {
   const previewRef = useRef(null);
   const labelRef = useRef(null);
@@ -1328,7 +1340,9 @@ export default function CreateInvitation() {
                 ? MILESTONE_BIRTHDAY_MESSAGE_EXAMPLES
                 : invitation.eventKind === "gathering"
                   ? GATHERING_MESSAGE_EXAMPLES
-                  : null
+                  : invitation.eventKind === "opening"
+                    ? OPENING_MESSAGE_EXAMPLES
+                    : null
         : null;
       return <Field key={field.key} label={field.label}>
         {messageExamples && <select className="message-example-select" defaultValue="" onChange={(e) => {
