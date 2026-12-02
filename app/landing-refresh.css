@@ -3641,3 +3641,11 @@
  .landing-v2 .dd-features .dd-feature-rsvp .dd-feature-copy > .dd-feature-checks,
  .landing-v2 .dd-features .dd-feature-preview .dd-feature-copy > .dd-feature-checks{margin-bottom:5px!important}
 }
+
+/* Mobile features 01 and 02: match the compact spacing of features 04 and 05. */
+@media(max-width:800px){
+ .landing-v2 .dd-features .dd-feature-theme .dd-feature-copy,
+ .landing-v2 .dd-features .dd-feature-program .dd-feature-copy{padding-bottom:5px!important}
+ .landing-v2 .dd-features .dd-feature-theme .dd-feature-copy > .dd-feature-checks,
+ .landing-v2 .dd-features .dd-feature-program .dd-feature-copy > .dd-feature-checks{margin-bottom:5px!important}
+}
