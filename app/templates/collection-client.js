@@ -53,27 +53,6 @@ export default function TemplateCollectionPage(){
  const trackRef=useRef(null);
  const initialPositioned=useRef(false);
  const dragRef=useRef(null);
- const kakaoScrollAttempted=useRef(false);
- useEffect(()=>{
-  if(!ready||loading||!items.length||kakaoScrollAttempted.current)return;
-  if(!/KAKAOTALK/i.test(navigator.userAgent)||!window.matchMedia("(max-width: 800px)").matches)return;
-  let cancelled=false;
-  const cancel=()=>{cancelled=true;kakaoScrollAttempted.current=true;};
-  window.addEventListener("touchstart",cancel,{passive:true});
-  window.addEventListener("wheel",cancel,{passive:true});
-  const timer=window.setTimeout(()=>{
-   kakaoScrollAttempted.current=true;
-   if(cancelled||window.scrollY>1||document.visibilityState!=="visible")return;
-   const root=document.scrollingElement;
-   if(root&&root.scrollHeight-root.clientHeight>=1)window.scrollTo({top:Math.min(60,root.scrollHeight-root.clientHeight),behavior:"instant"});
-  },250);
-  return()=>{
-   window.clearTimeout(timer);
-   window.removeEventListener("touchstart",cancel);
-   window.removeEventListener("wheel",cancel);
-  };
- },[ready,loading,items.length]);
-
  useEffect(()=>{
   const requested=new URLSearchParams(window.location.search).get("category");
   if(requested!==null&&categories.some(([v])=>v===requested))setCategory(requested);
