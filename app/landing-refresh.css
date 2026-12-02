@@ -3615,3 +3615,9 @@
  .landing-v2 .dd-program-mobile-copy{display:inline!important}
  .landing-v2 .dd-features .dd-feature-program .dd-feature-copy > .dd-feature-pill{display:none!important}
 }
+
+/* Feature 03: mobile-only removal of redundant benefit badges. */
+@media(max-width:800px){
+ .landing-v2 .dd-features .dd-feature-effects .dd-feature-copy > .dd-feature-checks,
+ .landing-v2 .dd-features .dd-feature-effects .dd-feature-copy > .dd-feature-pill{display:none!important}
+}
