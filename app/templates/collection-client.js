@@ -65,7 +65,7 @@ export default function TemplateCollectionPage(){
    kakaoScrollAttempted.current=true;
    if(cancelled||window.scrollY>1||document.visibilityState!=="visible")return;
    const root=document.scrollingElement;
-   if(root&&root.scrollHeight-root.clientHeight>=1)window.scrollTo({top:Math.min(8,root.scrollHeight-root.clientHeight),behavior:"instant"});
+   if(root&&root.scrollHeight-root.clientHeight>=1)window.scrollTo({top:Math.min(60,root.scrollHeight-root.clientHeight),behavior:"instant"});
   },250);
   return()=>{
    window.clearTimeout(timer);
