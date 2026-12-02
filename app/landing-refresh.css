@@ -3724,3 +3724,14 @@
 @media(max-width:800px){
  .landing-v2 .dd-features .dd-feature.dd-feature-effects .dd-feature-copy{padding-bottom:5px!important}
 }
+
+/* Mobile feature cards: reclaim horizontal space without changing full-bleed marquees. */
+@media(max-width:800px){
+ .landing-v2 .dd-features .landing-shell{padding-inline:8px!important}
+ .landing-v2 .dd-features .dd-feature{padding-inline:8px!important}
+ .landing-v2 .dd-features .dd-feature .dd-feature-copy{padding-inline:6px!important;box-sizing:border-box}
+ .landing-v2 .dd-features .dd-feature:not(.dd-feature-theme):not(.dd-feature-occasions) .dd-feature-visual{
+  width:100%!important;max-width:100%;box-sizing:border-box;margin-inline:0!important;padding-inline:6px!important;
+ }
+ .landing-v2 .dd-features .dd-feature:not(.dd-feature-theme):not(.dd-feature-occasions) .dd-feature-demo{width:100%!important;max-width:100%!important;box-sizing:border-box}
+}
