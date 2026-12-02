@@ -22,3 +22,11 @@ test("hidden previews do not replace their last measured dimensions", () => {
   assert.equal(heroEditorPreviewDimensions(306, 0), null);
   assert.equal(heroEditorPreviewDimensions(306, 693, 0), null);
 });
+
+test("the desktop wording preview can use the full 390px canvas when space allows", () => {
+  assert.deepEqual(heroEditorPreviewDimensions(420, 354, 680, 390), { width: 390, height: 354, scale: 1 });
+  assert.equal(heroEditorPreviewDimensions(420, 354, 680).width, 245);
+  assert.equal(heroEditorPreviewDimensions(365.5, 354, 680, 390).width, 365.5);
+  assert.equal(heroEditorPreviewDimensions(420, 693, 580.375, 390).height, 580.375);
+  assert.equal(heroEditorPreviewDimensions(0, 693, 580.375, 390), null);
+});
