@@ -1,4 +1,5 @@
 import { normalizeHeroBinding } from "../../../../lib/hero-text-binding";
+import { isHeroTextWidthPercent } from "../../../../lib/hero-text-width.mjs";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
@@ -117,7 +118,7 @@ function validConfig(value){
   if(!Array.isArray(value.textLayers)||value.textLayers.length>12)return false;
 
   return value.textLayers.every((layer)=>layer&&typeof layer==="object"&&!Array.isArray(layer)
-    &&Object.keys(layer).every((key)=>["id","text","fontId","fontSize","fontWeight","color","x","y","align","stroke","shadow","opacity","letterSpacing","lineHeight","rotation","gradient","source","binding","displayBinding","heroDisplayAutoCreated","visible","fadeUp"].includes(key))
+    &&Object.keys(layer).every((key)=>["id","text","fontId","fontSize","fontWeight","color","x","y","align","stroke","shadow","opacity","letterSpacing","lineHeight","rotation","gradient","source","binding","displayBinding","heroDisplayAutoCreated","visible","fadeUp","textWidthEnabled","textWidthPercent"].includes(key))
     &&typeof layer.id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(layer.id)
     &&typeof layer.text==="string"&&layer.text.length<=200
     &&typeof layer.fontId==="string"&&fontIds.has(layer.fontId)
@@ -128,6 +129,8 @@ function validConfig(value){
     &&(layer.y===undefined||decimal(layer.y,0,100))
     &&(layer.align===undefined||["left","center","right"].includes(layer.align))
     &&(layer.binding==null||normalizeHeroBinding(layer.binding)!==null)
+    &&(layer.textWidthEnabled===undefined||typeof layer.textWidthEnabled==="boolean")
+    &&(layer.textWidthPercent===undefined||isHeroTextWidthPercent(layer.textWidthPercent))
     &&(layer.source===undefined||["custom","title","name","full_name","event_title","event_subtitle","venue_detail","parent1","parent2","host","note","schedule","venue"].includes(layer.source))
     &&(layer.displayBinding===undefined||["title","detail","note","schedule","venue","milestone_event","milestone_person","milestone_host","venue_detail"].includes(layer.displayBinding))
     &&(layer.heroDisplayAutoCreated===undefined||typeof layer.heroDisplayAutoCreated==="boolean")
