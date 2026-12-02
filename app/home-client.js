@@ -266,7 +266,7 @@ export default function Home() {
       <div className="landing-shell">
         <header className="dd-features-heading">
           <p className="dd-section-eyebrow">THE DEARDAY EXPERIENCE</p>
-          <h2>초대하는 순간부터,<br />특별하게.</h2>
+          <h2>초대하는 순간부터,<br /><span className="dd-features-heading-highlight">특별하게.</span></h2>
           <p>소중한 날을 더 아름답고 편리하게 만드는 DearDay의 핵심 기능을 만나보세요.</p>
         </header>
         {[
