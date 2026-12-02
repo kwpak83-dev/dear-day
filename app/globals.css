@@ -3822,8 +3822,10 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-text-modal{display:flex;flex-direction:column;width:min(100%,440px);height:100%;max-height:100dvh;overflow:hidden;background:#fff;color:#292522;box-shadow:0 10px 40px #0003}
 .dd-hero-text-modal-header{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:12px 17px;border-bottom:1px solid #eee9e5;font-size:15px}
 .dd-hero-text-modal-header button{border:0;background:transparent;color:#4a423c;font-size:20px;cursor:pointer}
-.dd-hero-text-modal-preview{flex:1 1 auto;min-height:140px;display:flex;justify-content:center;align-items:center;overflow:auto;padding:8px;background:#f5f1ed}
-.dd-hero-text-modal-preview .hero-editor-live-preview{width:100%;display:flex;flex-direction:column;align-items:center}
+/* Size the preview row from the modal and its controls, independently of the scaled HERO. */
+.dd-hero-text-modal-preview{flex:1 1 0;min-height:0;display:flex;justify-content:center;overflow:hidden;padding:8px;background:#f5f1ed}
+.dd-hero-text-modal-preview .hero-editor-live-preview{box-sizing:border-box;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dd-hero-text-modal-preview .hero-editor-live-preview-label{flex:none}
 .dd-hero-text-modal-preview .hero-editor-live-preview-frame{max-width:245px;flex:0 0 auto}
 .dd-hero-text-modal-controls{flex:0 0 auto;max-height:47dvh;overflow-y:auto;padding:14px 17px 18px;background:#fff}
 .dd-hero-text-modal-fields{display:grid;gap:11px}
@@ -3841,17 +3843,13 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-text-modal-nav button.is-primary{background:#37312e;border-color:#37312e;color:#fff}
 .dd-hero-text-modal-nav button:disabled{opacity:.35;cursor:default}
 @media(min-width:600px){.dd-hero-text-modal{height:min(92dvh,820px);border-radius:16px}}
-@media(max-height:620px){.dd-hero-text-modal-controls{max-height:55dvh}.dd-hero-text-modal-preview{min-height:110px}}
+@media(max-height:620px){.dd-hero-text-modal-controls{max-height:55dvh}}
 
 /* HERO lettering modal: prioritize a complete photo on real mobile viewports. */
 @media(max-width:599px){
-  .dd-hero-text-modal-preview{min-height:0;overflow:hidden;padding:4px 6px;align-items:center}
-  .dd-hero-text-modal-preview .hero-editor-live-preview{margin:0;padding:3px;box-shadow:none;max-height:100%;min-height:0;overflow:hidden}
+  .dd-hero-text-modal-preview{padding:4px 6px}
+  .dd-hero-text-modal-preview .hero-editor-live-preview{margin:0;padding:3px;box-shadow:none}
   .dd-hero-text-modal-preview .hero-editor-live-preview-label{margin-bottom:3px}
-  .dd-hero-text-modal-preview .hero-editor-live-preview-frame{
-    width:min(245px, max(120px, calc((100dvh - 345px) * .69)));
-    max-width:100%;max-height:100%;min-height:0
-  }
   .dd-hero-text-modal-controls{padding:8px 14px 10px;max-height:42dvh}
   .dd-hero-text-modal-fields{gap:7px}
   .dd-hero-text-modal-fields textarea{padding:7px 9px;min-height:46px}
@@ -3861,18 +3859,6 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 }
 @media(max-width:599px) and (max-height:620px){
   .dd-hero-text-modal-controls{max-height:47dvh}
-  .dd-hero-text-modal-preview{min-height:0}
-}
-
-/* The preview container is the measurement boundary for height-aware HERO scaling. */
-@media(max-width:599px){
-  .dd-hero-text-modal-preview .hero-editor-live-preview{
-    box-sizing:border-box;height:100%;max-height:100%;
-    justify-content:center;flex:0 1 auto
-  }
-  .dd-hero-text-modal-preview .hero-editor-live-preview-frame{
-    flex:0 0 auto;max-height:none
-  }
 }
 
 /* Compact axis-centering actions in the mobile HERO lettering modal. */
@@ -5243,8 +5229,7 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-single-photo-desktop{display:none}
 .dd-single-photo-open{display:block;width:100%;margin:10px 0}
 .dd-single-photo-backdrop{display:flex}
-.dd-single-photo-modal .dd-hero-text-modal-preview{min-height:0;overflow:hidden}
-.dd-single-photo-modal .hero-editor-live-preview{height:100%;max-height:100%;min-height:0;margin:0;box-sizing:border-box;overflow:hidden}
+.dd-single-photo-modal .hero-editor-live-preview{margin:0}
 .dd-single-photo-modal .dd-single-photo-controls{display:grid;gap:7px;max-height:48dvh;padding:8px 14px;overflow-y:auto}
 .dd-single-photo-controls label:has(input[type=range]){display:grid!important;grid-template-columns:minmax(112px,auto) minmax(0,1fr);align-items:center;gap:8px!important;font-size:12px!important}
 .dd-single-photo-controls input[type=range]{accent-color:#5b4d43;margin:0;min-width:0}
