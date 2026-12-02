@@ -3826,7 +3826,7 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-text-modal-preview{flex:1 1 0;min-height:0;display:flex;justify-content:center;overflow:hidden;padding:8px;background:#f5f1ed}
 .dd-hero-text-modal-preview .hero-editor-live-preview{box-sizing:border-box;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .dd-hero-text-modal-preview .hero-editor-live-preview-label{flex:none}
-.dd-hero-text-modal-preview .hero-editor-live-preview-frame{max-width:245px;flex:0 0 auto}
+.dd-hero-text-modal-preview .hero-editor-live-preview-frame{max-width:var(--dd-hero-preview-max-width,245px);flex:0 0 auto}
 .dd-hero-text-modal-controls{flex:0 0 auto;max-height:47dvh;overflow-y:auto;padding:14px 17px 18px;background:#fff}
 .dd-hero-text-modal-fields{display:grid;gap:11px}
 .dd-hero-text-modal-row{display:flex;justify-content:space-between;align-items:center;font-size:14px}
@@ -5304,8 +5304,20 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
  .my-page.member-page .dd-member-desktop-account>a,.my-page.member-page .dd-member-desktop-account>button{min-height:36px;padding:6px 12px}
 }
 
-/* Keep wording navigation visible while only the fields scroll on mobile. */
+/* Keep wording navigation visible while only the fields scroll. */
 .dd-hero-wording-modal .dd-hero-wording-scroll{display:contents}
+@media(min-width:901px){
+  .dd-hero-wording-modal{
+    display:grid;width:min(calc(100% - 32px),1000px);
+    grid-template-columns:minmax(0,45fr) minmax(0,55fr);
+    grid-template-rows:auto minmax(0,1fr)
+  }
+  .dd-hero-wording-modal .dd-hero-text-modal-header{grid-column:1/-1}
+  .dd-hero-wording-modal .dd-hero-text-modal-preview{--dd-hero-preview-max-width:390px;border-right:1px solid #eee9e5}
+  .dd-hero-wording-modal .dd-hero-text-modal-controls{display:flex;flex-direction:column;min-height:0;max-height:none;overflow:hidden;padding:0}
+  .dd-hero-wording-modal .dd-hero-wording-scroll{display:block;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;padding:14px 17px 18px}
+  .dd-hero-wording-modal .dd-hero-text-modal-nav{flex:none;margin:0;padding:12px 17px 18px;border-top:1px solid #eee9e5}
+}
 @media(max-width:599px){
   .dd-hero-wording-modal .dd-hero-text-modal-controls{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
   .dd-hero-wording-modal .dd-hero-wording-scroll{display:block;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;padding:8px 14px 10px}

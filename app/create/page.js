@@ -151,7 +151,8 @@ function HeroEditorPreview({ invitation, eventKind, templateId, templateConfig, 
         const labelHeight = label.getBoundingClientRect().height + parseFloat(getComputedStyle(label).marginBottom);
         availableHeight = preview.clientHeight - parseFloat(previewStyle.paddingTop) - parseFloat(previewStyle.paddingBottom) - labelHeight;
       }
-      const next = heroEditorPreviewDimensions(availableWidth, hero.offsetHeight, availableHeight);
+      const maxPreviewWidth = parseFloat(previewStyle.getPropertyValue("--dd-hero-preview-max-width")) || undefined;
+      const next = heroEditorPreviewDimensions(availableWidth, hero.offsetHeight, availableHeight, maxPreviewWidth);
       if (!next) return;
       setDimensions(previous => previous.scale === next.scale && previous.height === next.height ? previous : next);
     };
