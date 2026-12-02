@@ -3719,3 +3719,8 @@
  .landing-v2 .dd-features-heading{margin-bottom:8px}
  .landing-v2 .dd-features-heading h2{margin-bottom:0}
 }
+
+/* Feature 03: compact spacing between description and demo on mobile. */
+@media(max-width:800px){
+ .landing-v2 .dd-features .dd-feature.dd-feature-effects .dd-feature-copy{padding-bottom:5px!important}
+}
