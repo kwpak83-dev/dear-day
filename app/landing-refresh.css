@@ -3600,3 +3600,10 @@
 
 /* Keep the hand icon inline with the touch guidance, overriding global SVG layout. */
 .landing-v2 .dd-cover-marquee-touch-help > svg{display:inline-block!important;width:12px!important;height:12px!important;vertical-align:-2px;margin:0 4px 0 0;position:static;flex:none}
+
+/* Mobile feature intro: keep the headline and theme benefits, omit redundant copy. */
+@media(max-width:800px){
+ .landing-v2 .dd-features-heading > h2 + p,
+ .landing-v2 .dd-features .dd-feature-theme .dd-feature-copy > h3 + p,
+ .landing-v2 .dd-features .dd-feature-theme .dd-feature-copy > .dd-feature-pill{display:none!important}
+}
