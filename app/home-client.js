@@ -317,7 +317,8 @@ export default function Home() {
                   kind === "rsvp" ? ["참석·식사·셔틀버스 이용 현황 실시간 확인", "방명록과 축하 메시지 간편 관리"] :
                   kind === "office" ? ["스캔과 캡처 없이 간편하게 제작", "회사 게시판에 맞는 이미지로 다운로드"] :
                   kind === "occasions" ? ["인생의 주요 순간부터 모임·개업까지", "행사별 테마와 맞춤 연출"] :
-                  ["발행 후 내용과 사진 수정", "발행 후에도 디자인 변경"]).map((benefit) => <li key={benefit}><span aria-hidden="true">✓</span>{benefit}</li>)}
+                  ["발행 후 내용과 사진 수정", "발행 후에도 디자인 변경"]).map((benefit) => <li key={benefit} className={kind === "office" ? "dd-office-desktop-check" : undefined}><span aria-hidden="true">✓</span>{benefit}</li>)}
+              {kind === "office" && ["종이 청첩장을 스캔할 필요 없이", "모바일 청첩장을 여러 번 캡처할 필요 없이", "회사 게시판용 초대 이미지 자동 제작 및 다운로드"].map((benefit) => <li key={benefit} className="dd-office-mobile-check"><span aria-hidden="true">✓</span>{benefit}</li>)}
               </ul>
               <span className="dd-feature-pill">{kind === "theme" ? "두 사람의 취향을 담은 초대장" : kind === "program" ? "감성적인 식순·일정 안내" : kind === "preview" ? "모바일에서도 편리한 부분 미리보기" : kind === "effects" ? "테마마다 다른 특별한 연출" : kind === "rsvp" ? "실시간 참석 관리 · 방명록" : kind === "office" ? "초대장 하나로, 회사 동료들에게도 마음을 전하세요." : kind === "occasions" ? "인생의 모든 특별한 날에" : "발행 후에도 유연하게 변경"}</span>
             </div>
