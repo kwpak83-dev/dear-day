@@ -131,6 +131,18 @@ const MILESTONE_BIRTHDAY_MESSAGE_EXAMPLES = [
   { label: "감사와 축복", text: "지나온 세월의\n아름다운 순간들을 돌아보며\n감사와 축복을 나누고자 합니다.\n사랑하는 가족과\n소중한 분들을 모시고\n마련한 자리에\n함께해 주시면\n큰 기쁨이겠습니다." },
   { label: "따뜻한 초대", text: "함께한 시간만큼\n깊어진 사랑과\n감사의 마음을 담아\n특별한 하루를 준비했습니다.\n편안한 마음으로 오셔서\n웃음과 따뜻한 추억을\n함께 만들어 주세요." },
 ];
+const GATHERING_MESSAGE_EXAMPLES = [
+  { label: "일반 행사 · 정중한 초대", text: "소중한 분들을 모시고\n뜻깊은 자리를 마련했습니다.\n\n바쁘시더라도 함께하시어\n자리를 빛내 주시면\n감사하겠습니다." },
+  { label: "일반 행사 · 따뜻한 초대", text: "좋은 사람들과 함께하는\n소중한 시간,\n그 특별한 순간에 초대합니다.\n\n함께 웃고 이야기하며\n행복한 추억을 만들어 주세요." },
+  { label: "송년회 · 정중한 인사", text: "한 해 동안 보내주신\n관심과 성원에 깊이 감사드립니다.\n\n함께한 시간을 돌아보고\n새로운 내일을 준비하는 자리에\n여러분을 정중히 초대합니다." },
+  { label: "송년회 · 즐거운 분위기", text: "열심히 달려온 우리 모두를 위해\n특별한 자리를 준비했습니다.\n\n올 한 해의 아쉬움은 내려놓고\n웃음과 즐거움으로 가득한\n송년의 밤을 함께해 주세요!" },
+  { label: "신년회", text: "새로운 시작, 새로운 설렘!\n\n희망찬 새해를 맞이하여\n소중한 분들과 함께하는\n자리를 마련했습니다.\n기분 좋은 시작을 함께해 주세요." },
+  { label: "친목 모임", text: "오랜만에 반가운 얼굴들과\n즐거운 시간을 보내고자 합니다.\n\n잠시 일상에서 벗어나\n따뜻한 이야기와 웃음을 나누는\n자리에 함께해 주세요." },
+  { label: "동창회·동문회", text: "시간이 흘러도 변하지 않는\n우리의 소중한 인연.\n\n그리운 얼굴들과 추억을 나누며\n새로운 추억을 만드는 자리에\n초대합니다." },
+  { label: "기업 행사·기념식", text: "함께 걸어온 시간과 성과를 나누고\n새로운 도약을 다짐하는\n자리를 마련했습니다.\n\n뜻깊은 순간에 함께하시어\n자리를 빛내 주시기 바랍니다." },
+  { label: "워크숍·단합 행사", text: "일상에서 잠시 벗어나\n서로를 알아가고 소통하는\n시간을 준비했습니다.\n\n함께 웃고 즐기며\n더욱 가까워지는 시간이 되길 바랍니다." },
+  { label: "공연·발표회·전시회", text: "정성과 열정을 담아 준비한\n특별한 순간에 초대합니다.\n\n소중한 발걸음으로 함께해 주시고\n따뜻한 응원과 격려를 보내주세요." },
+];
 function HeroEditorPreview({ invitation, eventKind, templateId, templateConfig, templateAssets, fitHeight = false }) {
   const previewRef = useRef(null);
   const labelRef = useRef(null);
@@ -1314,7 +1326,9 @@ export default function CreateInvitation() {
               ? BIRTHDAY_MESSAGE_EXAMPLES
               : invitation.eventKind === "milestone_birthday"
                 ? MILESTONE_BIRTHDAY_MESSAGE_EXAMPLES
-                : null
+                : invitation.eventKind === "gathering"
+                  ? GATHERING_MESSAGE_EXAMPLES
+                  : null
         : null;
       return <Field key={field.key} label={field.label}>
         {messageExamples && <select className="message-example-select" defaultValue="" onChange={(e) => {
