@@ -1662,17 +1662,18 @@
   margin:20px 0 20px!important;
  }
  .landing-v2 .dd-hero-variant-c .dd-hero-buttons{
-  width:56%!important;
-  max-width:192px!important;
-  min-width:155px!important;
+  width:calc(56% + 20px)!important;
+  max-width:212px!important;
+  min-width:175px!important;
   gap:8px!important;
   padding-bottom:8px!important;
+  transform:translateY(-15px);
  }
  .landing-v2 .dd-hero-variant-c .dd-hero-button{
-  height:34px!important;
-  min-height:34px!important;
+  height:40px!important;
+  min-height:40px!important;
   font-family:"Gowun Dodum","Pretendard",sans-serif!important;
-  font-size:13px!important;
+  font-size:15px!important;
   font-weight:600!important;
   letter-spacing:0!important;
   border-radius:6px!important;
