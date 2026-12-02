@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { heroEditorPreviewDimensions } from "../lib/invitation-preview-layout.mjs";
+
+test("inline HERO sizing uses the available width and preserves the entire tall HERO", () => {
+  const dimensions = heroEditorPreviewDimensions(582, 693);
+  assert.deepEqual(dimensions, { width: 245, height: 693 * (245 / 390), scale: 245 / 390 });
+  assert.equal(heroEditorPreviewDimensions(180, 693).width, 180);
+});
+
+test("an independent modal height fits a tall HERO without flooring its fractional frame", () => {
+  const availableHeight = 197.625;
+  const dimensions = heroEditorPreviewDimensions(306, 693, availableHeight);
+  assert.equal(dimensions.height, availableHeight);
+  assert.equal(dimensions.width, 390 * dimensions.scale);
+  assert.deepEqual(heroEditorPreviewDimensions(306, 693, availableHeight), dimensions);
+  assert.equal(heroEditorPreviewDimensions(306, 240, 197.625).width, 245);
+});
+
+test("hidden previews do not replace their last measured dimensions", () => {
+  assert.equal(heroEditorPreviewDimensions(0, 693), null);
+  assert.equal(heroEditorPreviewDimensions(306, 0), null);
+  assert.equal(heroEditorPreviewDimensions(306, 693, 0), null);
+});
