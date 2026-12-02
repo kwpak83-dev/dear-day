@@ -3621,3 +3621,9 @@
  .landing-v2 .dd-features .dd-feature-effects .dd-feature-copy > .dd-feature-checks,
  .landing-v2 .dd-features .dd-feature-effects .dd-feature-copy > .dd-feature-pill{display:none!important}
 }
+
+/* Feature 04: mobile-only removal of redundant description and badge. */
+@media(max-width:800px){
+ .landing-v2 .dd-features .dd-feature-rsvp .dd-feature-copy > h3 + p,
+ .landing-v2 .dd-features .dd-feature-rsvp .dd-feature-copy > .dd-feature-pill{display:none!important}
+}
