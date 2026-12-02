@@ -3649,3 +3649,11 @@
  .landing-v2 .dd-features .dd-feature-theme .dd-feature-copy > .dd-feature-checks,
  .landing-v2 .dd-features .dd-feature-program .dd-feature-copy > .dd-feature-checks{margin-bottom:5px!important}
 }
+
+/* Feature 06: mobile-only concise copy and compact demo spacing. */
+@media(max-width:800px){
+ .landing-v2 .dd-features .dd-feature-edit .dd-feature-copy > h3 + p,
+ .landing-v2 .dd-features .dd-feature-edit .dd-feature-copy > .dd-feature-pill{display:none!important}
+ .landing-v2 .dd-features .dd-feature-edit .dd-feature-copy{padding-bottom:5px!important}
+ .landing-v2 .dd-features .dd-feature-edit .dd-feature-copy > .dd-feature-checks{margin-bottom:5px!important}
+}
