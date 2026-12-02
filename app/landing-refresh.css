@@ -3633,3 +3633,11 @@
  .landing-v2 .dd-features .dd-feature-preview .dd-feature-copy > h3 + p,
  .landing-v2 .dd-features .dd-feature-preview .dd-feature-copy > .dd-feature-pill{display:none!important}
 }
+
+/* Mobile features 04 and 05: tighten spacing after the benefit checks. */
+@media(max-width:800px){
+ .landing-v2 .dd-features .dd-feature-rsvp .dd-feature-copy,
+ .landing-v2 .dd-features .dd-feature-preview .dd-feature-copy{padding-bottom:5px!important}
+ .landing-v2 .dd-features .dd-feature-rsvp .dd-feature-copy > .dd-feature-checks,
+ .landing-v2 .dd-features .dd-feature-preview .dd-feature-copy > .dd-feature-checks{margin-bottom:5px!important}
+}
