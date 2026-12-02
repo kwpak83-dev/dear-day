@@ -119,5 +119,5 @@ test('additional schedule presets preserve minute precision and multiline output
   assert.equal(format('koreanCompactWeekday','2026-12-05','14:30'), '12.05 (토) 오후 2시 30분');
   assert.equal(format('compactWeekdayLines','2026-12-05',''), '12.05\nSAT');
   assert.equal(format('englishWeekdayLines','2026-12-05',''), 'DEC 05\nSATURDAY');
-  assert.equal(format('englishWeekdayLines','','14:30'), '· 2:30PM');
+  assert.equal(format('englishWeekdayLines','','14:30'), '2:30PM');
 });
