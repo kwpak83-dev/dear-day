@@ -19,6 +19,8 @@ import CreditBalance from "../../components/credit-balance";
 import { HERO_FONTS } from "../../lib/hero-fonts";
 import { heroPhotoSaturationValue, updateHeroPhotoChoice } from "../../lib/hero-photo-saturation";
 import PhotoFilePicker from "../../components/photo-file-picker";
+import HeroDecorationEditor from "./hero-decoration-editor";
+import { prepareUserHeroDecoration } from "../../lib/optimize-hero-decoration";
 import HeroEnglishNameFields from "../../components/invitation/hero-english-name-fields";
 import { activeHeroLayerOverrides, composeHeroTextLayers, editHeroEnglishName, heroEnglishRoles, normalizeHeroBinding, readHeroDirectText, resolveHeroText } from "../../lib/hero-text-binding";
 import { getInvitationPresentation } from "../../components/invitation/presentation";
@@ -340,6 +342,7 @@ export default function CreateInvitation() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [paymentComplete, setPaymentComplete] = useState(false);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [heroDecorNotice, setHeroDecorNotice] = useState("");
   const [flowNotice, setFlowNotice] = useState("");
   const [addressCopied, setAddressCopied] = useState(false);
   const [saveNotice, setSaveNotice] = useState("" );
@@ -787,6 +790,52 @@ export default function CreateInvitation() {
       setPhotoUploadTarget(null); setUploadingPhoto(false);
     }
   };
+  const updateHeroDecor = (presetId, id, modify) => {
+    setInvitation(current => {
+      const previous = current.heroDecorOverrides || {};
+      const layers = { ...previous[presetId] };
+      const value = modify(layers[id] || {});
+      if (Object.keys(value).length) layers[id] = value;
+      else delete layers[id];
+      const next = { ...previous };
+      if (Object.keys(layers).length) next[presetId] = layers;
+      else delete next[presetId];
+      return { ...current, heroDecorOverrides: next };
+    });
+  };
+  const uploadHeroDecor = async (event, id) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const presetId = invitation.heroPresetId;
+    if (!file || !presetId || photoBusy.current || submitting || galleryBusy) return;
+    photoBusy.current = true;
+    setUploadingPhoto(true);
+    setPhotoUploadTarget(`decor:${id}`);
+    setHeroDecorNotice("장식 이미지를 준비하고 있어요.");
+    try {
+      const client = getSupabaseBrowserClient();
+      const session = client && (await client.auth.getSession()).data.session;
+      if (!session) throw new Error("로그인한 후 장식 이미지를 선택해 주세요.");
+      const body = await prepareUserHeroDecoration(file);
+      const response = await fetch("/api/photos", { method: "POST",
+        headers: { "X-Event-Slug": await ensureEventSlugForUpload(), "Content-Type": "image/webp",
+          Authorization: `Bearer ${session.access_token}` }, body });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.url) {
+        throw new Error(data.error === "WEBP_UPLOAD_FAILED" ? "WebP 장식을 저장하지 못했어요. 기존 장식은 그대로 유지됩니다." :
+          data.error || "장식 이미지를 저장하지 못했어요.");
+      }
+      updateHeroDecor(presetId, id, current => ({ ...current, url: data.url, visible: true }));
+      setHeroDecorNotice("장식 이미지를 등록했어요. 임시 저장 또는 발행으로 반영해 주세요.");
+    } catch (error) {
+      setHeroDecorNotice(error.message || "장식 이미지를 불러오지 못했어요.");
+    } finally {
+      photoBusy.current = false;
+      setUploadingPhoto(false);
+      setPhotoUploadTarget(null);
+    }
+  };
+
   // WebP-first for editor photos, with JPEG fallback for legacy bucket policies.
   const uploadEditorPhoto = async (file, session) => {
     const prepared = await prepareHeroPhoto(file);
@@ -1209,6 +1258,12 @@ export default function CreateInvitation() {
   };
   const resetHeroLayerText = id => setInvitation(current=>resetHeroLayerTextState(current,id));
   const composedTemplateRender=selectedHero?{config:templateRender.config?{...templateRender.config,hero:{...templateRender.config.hero,...selectedHero.config,intro:effectiveIntro,textLayers:composeHeroTextLayers(selectedHero.config?.textLayers, invitation),frameAssetId:selectedHeroFrame?.id||null,backgroundAssetId:selectedHeroBackground?.id||null}}:templateRender.config,assets:{...templateRender.assets,...selectedHeroAssets,...resolveHeroPhotoSlotSamples(selectedHero.config,process.env.NEXT_PUBLIC_SUPABASE_URL),...(selectedHeroFrame?.url?{[selectedHeroFrame.id]:selectedHeroFrame.url}:{}),...(selectedHeroBackground?.url?{[selectedHeroBackground.id]:selectedHeroBackground.url}:{})}}:templateRender;
+  const replaceableDecor = (selectedHero?.config?.decorLayers || []).filter(layer => layer.userReplaceable === true);
+  const activeDecorOverrides = invitation.heroDecorOverrides?.[invitation.heroPresetId];
+  const hasSampleDecor = replaceableDecor.some(layer => {
+    const override = activeDecorOverrides?.[layer.id];
+    return !override?.url && (override?.visible ?? layer.visible) !== false;
+  });
   // Use the active Hero photo as the editor preview fallback; never persist it into invitation settings.
   const previewInvitation = selectedHero && !hasPhotoSlots && !invitation.coverPhotoUrl && selectedHero.config?.mode !== "illustration" && selectedHeroFrame?.url
     ? { ...invitation, coverPhotoUrl: selectedHeroFrame.url }
@@ -1845,7 +1900,12 @@ export default function CreateInvitation() {
           <div><button type="button" className="save-button" onClick={() => resetHeroPhoto()}>템플릿 기본 설정으로 초기화</button></div>
         </div><footer className="dd-single-photo-footer"><button type="button" className="save-button" onClick={()=>setHeroPhotoEditorOpen(false)}>조정 완료</button></footer></section></div>}</>}<div className="kakao-share-photo-editor"><h3>💬 카카오 공유 대표 이미지 <small>선택</small></h3><p>카카오톡 공유 카드에만 사용하는 이미지예요. 미설정 시 초대장 대표사진이 자동으로 사용됩니다.</p><Field label={invitation.kakaoShareImageUrl ? "공유 이미지 교체" : "공유 이미지 선택"}><PhotoFilePicker registered={Boolean(invitation.kakaoShareImageUrl)} uploading={photoUploadTarget === "kakao-share"} aria-label="카카오 공유 대표 이미지" accept="image/jpeg,image/png,image/webp" onChange={uploadKakaoSharePhoto} disabled={uploadingPhoto || Boolean(submitting) || galleryBusy} aria-describedby="kakao-share-photo-help" /></Field><p id="kakao-share-photo-help">JPG · PNG · WEBP, 최대 15MB · 카카오 카드용 2:1 비율로 저장돼요.</p>{kakaoCrop && <div className="kakao-crop-editor"><div className="kakao-crop-preview" style={{backgroundImage:`url("${kakaoCrop.previewUrl}")`,backgroundPosition:`50% ${kakaoCropY}%`}} /><label>상하 위치 <input type="range" min="0" max="100" value={kakaoCropY} onChange={event=>setKakaoCropY(Number(event.target.value))}/></label><div><button type="button" onClick={()=>{kakaoSaveRevision.current++;URL.revokeObjectURL(kakaoCrop.previewUrl);setKakaoCrop(null);setKakaoSharePhotoNotice("위치 조절을 닫았어요.");}}>위치 조절 닫기</button></div></div>}{invitation.kakaoShareImageUrl && <div className="photo-selection"><img src={invitation.kakaoShareImageUrl} alt="카카오 공유 대표 이미지" /><button type="button" className="save-button" disabled={uploadingPhoto || Boolean(submitting) || galleryBusy} onClick={() => { update("kakaoShareImageUrl", ""); setKakaoSharePhotoNotice("공유 전용 이미지를 삭제했어요. 이제 초대장 대표사진이 자동으로 사용됩니다."); }}>공유 이미지 삭제</button></div>}<p className="photo-notice" role="status" aria-live="polite">{kakaoSharePhotoNotice}</p></div></div>
         </div></details>
-        {selectedHero && <details className="dd-custom-accordion"><summary><span><strong>📝 초대장 표지 완성하기</strong><small>표지 문구를 확인하고 글자 위치와 크기를 조절해요.</small></span><span className="dd-accordion-chevron" aria-hidden="true">⌄</span></summary><div className="dd-accordion-body">{selectedHero && <div className="dd-hero-display-card"><div className="dd-hero-display-card-title"><span aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M13 3v5h5M13 3l5 5M8 12h5M8 16h2"/><path d="m14 17 1-4 5-5 3 3-5 5-4 1Z"/></svg></span><strong>표지 문구 자동 연동</strong></div><p>표지 디자인에 따라 입력하신 이름·날짜·시간·장소 등의 정보가 자동으로 반영돼요. 원하는 경우 문구를 직접 수정할 수 있어요.</p><button type="button" className="dd-hero-display-card-button" onClick={()=>{if(editableHeroTextLayers.length>0){setHeroTextEditorIndex(0);setHeroTextEditorOpen(true)}}}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 20 4-1 12-12-4-4L4 15l-1 5Z"/><path d="m14 5 4 4"/></svg>표지 문구 편집하기</button></div>}
+        {selectedHero && <details className="dd-custom-accordion"><summary><span><strong>📝 초대장 표지 완성하기</strong><small>표지 문구를 확인하고 글자 위치와 크기를 조절해요.</small></span><span className="dd-accordion-chevron" aria-hidden="true">⌄</span></summary><div className="dd-accordion-body">{replaceableDecor.length>0&&<>
+          {previewReady&&<HeroEditorPreview invitation={previewInvitation} eventKind={invitation.eventKind} templateId={invitation.templateId} templateConfig={composedTemplateRender.config} templateAssets={composedTemplateRender.assets}/>}
+          <HeroDecorationEditor layers={replaceableDecor} overrides={activeDecorOverrides} assets={composedTemplateRender.assets} disabled={uploadingPhoto||Boolean(submitting)||galleryBusy}
+            uploadTarget={photoUploadTarget} onUpload={uploadHeroDecor} onChange={(id,modify)=>updateHeroDecor(invitation.heroPresetId,id,modify)}/>
+          {heroDecorNotice&&<p className="photo-notice" role="status">{heroDecorNotice}</p>}
+        </>}{selectedHero && <div className="dd-hero-display-card"><div className="dd-hero-display-card-title"><span aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M13 3v5h5M13 3l5 5M8 12h5M8 16h2"/><path d="m14 17 1-4 5-5 3 3-5 5-4 1Z"/></svg></span><strong>표지 문구 자동 연동</strong></div><p>표지 디자인에 따라 입력하신 이름·날짜·시간·장소 등의 정보가 자동으로 반영돼요. 원하는 경우 문구를 직접 수정할 수 있어요.</p><button type="button" className="dd-hero-display-card-button" onClick={()=>{if(editableHeroTextLayers.length>0){setHeroTextEditorIndex(0);setHeroTextEditorOpen(true)}}}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 20 4-1 12-12-4-4L4 15l-1 5Z"/><path d="m14 5 4 4"/></svg>표지 문구 편집하기</button></div>}
         {heroTextEditorOpen&&editableHeroTextLayers.length>0&&<div className="dd-hero-text-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setHeroTextEditorOpen(false)}}><section className="dd-hero-text-modal dd-hero-wording-modal" role="dialog" aria-modal="true" aria-label="HERO 문구 위치 편집"><header className="dd-hero-text-modal-header"><strong>HERO 문구 편집</strong><button type="button" onClick={()=>setHeroTextEditorOpen(false)} aria-label="편집 닫기">✕</button></header><div className="dd-hero-text-modal-preview">{previewReady?<HeroEditorPreview fitHeight invitation={previewInvitation} eventKind={invitation.eventKind} templateId={invitation.templateId} templateConfig={composedTemplateRender.config} templateAssets={composedTemplateRender.assets}/>:<p>HERO 미리보기를 불러오는 중이에요.</p>}</div><div className="dd-hero-text-modal-controls"><div className="dd-hero-wording-scroll"><div className="dd-hero-text-modal-visibility">{[["schedule","날짜·시간"],["venue","행사 장소"],...(invitation.eventKind==="wedding"?[["venue_detail","상세 장소"]]:[])].map(([source,label])=>{const layers=(selectedHero?.config?.textLayers||[]).filter(layer=>layer.source===source);return layers.length?<label key={source}><input type="checkbox" checked={layers.some(layer=>(invitation.heroLayerOverrides?.[layer.id]?.visible??layer.visible??true)!==false)} onChange={event=>setInvitation(current=>({...current,heroLayerOverrides:{...(current.heroLayerOverrides||{}),...Object.fromEntries(layers.map(layer=>[layer.id,{...(current.heroLayerOverrides?.[layer.id]||{}),visible:event.target.checked}]))}}))}/>{label}</label>:null;})}</div>{editableHeroTextLayers.map((layer,index)=>index!==heroTextEditorIndex?null:(()=>{const overrides=activeHeroLayerOverrides(invitation)[layer.id]||{};const binding=normalizeHeroBinding(layer.binding);const value=binding?resolveHeroText(layer,{...getInvitationPresentation(invitation),heroTextContext:{invitation,fields:eventTypeConfig?.fields}}):typeof invitation.heroTextOverrides?.[layer.id]==="string"?invitation.heroTextOverrides[layer.id]:layer.text;const visible=overrides.visible??layer.visible??true;const changeLayer=(key,value)=>setInvitation(current=>({...current,heroLayerOverridesPresetId:current.heroPresetId,heroLayerOverrides:{...activeHeroLayerOverrides(current),[layer.id]:{...activeHeroLayerOverrides(current)[layer.id],[key]:value}}}));return <div key="hero-wording-fields" className="dd-hero-text-modal-fields"><div className="dd-hero-text-modal-row"><strong>표지 문구 {index+1} <small>/ {editableHeroTextLayers.length}</small></strong><label><input type="checkbox" checked={visible} onChange={event=>changeLayer("visible",event.target.checked)}/> 표시</label></div><WeddingAutoTextarea maxLength={200} value={value} onChange={event=>{const text=event.target.value;setInvitation(current=>binding?{...current,heroBoundTextOverrides:{...current.heroBoundTextOverrides,[current.heroPresetId]:{...current.heroBoundTextOverrides?.[current.heroPresetId],[layer.id]:text}}}:{...current,heroTextOverrides:{...current.heroTextOverrides,[layer.id]:text}})}}/>{binding&&<div><span>{readHeroDirectText(invitation,layer)===undefined?"자동 연동 중":"직접 편집 중"}</span>{readHeroDirectText(invitation,layer)!==undefined&&<button type="button" onClick={()=>resetHeroLayerText(layer.id)}>자동 연동 복원</button>}</div>}<p className="dd-hero-adjustment-help">디자인에 맞춰 최적화된 설정값이에요. 필요한 경우에만 체크하여 조정해 주세요.</p><div className="dd-hero-text-modal-sliders">{[["x","가로 위치"],["y","세로 위치"]].map(([axis,label])=><div className="dd-hero-adjustment-field" key={axis}><span className="dd-hero-text-modal-axis-heading"><label className="dd-hero-adjustment-toggle"><input type="checkbox" checked={Boolean(heroAdjustmentLocks[axis])} onChange={event=>setHeroAdjustmentLocks(current=>({...current,[axis]:event.target.checked}))}/><span>{label} · {Math.round(Number(overrides[axis]??layer[axis]??50))}%</span></label><button type="button" className="dd-hero-text-modal-center" onClick={()=>changeLayer(axis,layer[axis]??50)} aria-label={`${label} 기본값 복원`}>기본값</button></span><input type="range" aria-label={label} disabled={!heroAdjustmentLocks[axis]} min="0" max="100" step="1" value={overrides[axis]??layer[axis]??50} onChange={event=>changeLayer(axis,Number(event.target.value))}/></div>)}</div><div className="dd-hero-text-modal-font-size"><span className="dd-hero-text-modal-axis-heading"><label className="dd-hero-adjustment-toggle"><input type="checkbox" checked={Boolean(heroAdjustmentLocks.fontSize)} onChange={event=>setHeroAdjustmentLocks(current=>({...current,fontSize:event.target.checked}))}/><span>글자 크기 · {Math.round(Number(overrides.fontSize??layer.fontSize??32))}px</span></label><button type="button" className="dd-hero-text-modal-center" onClick={()=>changeLayer("fontSize",layer.fontSize??32)} aria-label="글자 크기 기본값 복원">기본값</button></span><input type="range" aria-label="글자 크기" disabled={!heroAdjustmentLocks.fontSize} min="8" max="100" step="1" value={overrides.fontSize??layer.fontSize??32} onChange={event=>changeLayer("fontSize",Number(event.target.value))}/></div><button type="button" className="dd-hero-user-text-reset" onClick={()=>setInvitation(current=>{return resetHeroLayerTextState(current,layer.id,true)})}>이 문구 기본값 복원</button></div>})())}</div><nav className="dd-hero-text-modal-nav"><button type="button" disabled={heroTextEditorIndex===0} onClick={()=>setHeroTextEditorIndex(i=>Math.max(0,i-1))}>이전 문구</button>{heroTextEditorIndex===editableHeroTextLayers.length-1?<button type="button" className="is-primary" onClick={()=>setHeroTextEditorOpen(false)}>편집 완료</button>:<button type="button" className="is-primary" onClick={()=>setHeroTextEditorIndex(i=>Math.min(editableHeroTextLayers.length-1,i+1))}>다음 문구</button>}</nav></div></section></div>}</div></details>}
 
         {invitation.eventKind === "wedding" && <details className="dd-custom-accordion"><summary><span><strong>💑 신랑·신부 소개</strong><small>두 사람의 사진과 소개글을 등록해요.</small></span><span className="dd-accordion-chevron" aria-hidden="true">⌄</span></summary><div className="dd-accordion-body"><div className="form-section dd-parents-intro-editor"><h2>신랑·신부 소개 <small>선택</small></h2><label className="dd-transport-guide-toggle"><input type="checkbox" checked={invitation.coupleIntro?.enabled === true} onChange={event => updateCoupleIntro({ enabled: event.target.checked })}/> 소개 사용</label>{invitation.coupleIntro?.enabled === true && <><Field label="섹션 제목"><input maxLength={80} value={invitation.coupleIntro?.title ?? "신랑·신부를 소개합니다"} onChange={event => updateCoupleIntro({ title: event.target.value })}/></Field><Field label="부제목 (선택)"><input maxLength={100} value={invitation.coupleIntro?.subtitle || ""} onChange={event => updateCoupleIntro({ subtitle: event.target.value })}/></Field><div className="dd-parents-intro-editor-grid">{[["신랑","groom"],["신부","bride"]].map(([label,role]) => { const person = invitation.coupleIntro?.[role] || {}; return <article key={role}><strong>{label}{invitation[role] ? ` · ${invitation[role]}` : ""}</strong><Field label="사진 (선택)"><div className="dd-couple-photo-file-picker"><PhotoFilePicker registered={Boolean(person.photoUrl)} uploading={photoUploadTarget === `wedding:${role}`} error={photoUploadError?.target === `wedding:${role}` ? photoUploadError.message : undefined} aria-label={`${label} 사진`} accept="image/jpeg,image/png,image/webp" disabled={uploadingPhoto || Boolean(submitting) || galleryBusy} onChange={event => uploadWeddingSectionPhoto(event, role)}/></div></Field>{person.photoUrl && <div className="dd-couple-photo-editor"><div className="dd-couple-photo-editor-frame"><img src={person.photoUrl} alt={`${label} 사진 초점 미리보기`} style={{ objectPosition: `${person.photoFocusX ?? 50}% ${person.photoFocusY ?? 50}%`, transform: `scale(${(person.photoZoom ?? 100) / 100})`, transformOrigin: `${person.photoFocusX ?? 50}% ${person.photoFocusY ?? 50}%` }}/></div><p>사진 확대·축소 및 초점 조정 (저장 시 반영)</p><label>확대·축소 {person.photoZoom ?? 100}% <input type="range" min="100" max="200" step="1" value={person.photoZoom ?? 100} onChange={event => updateCouplePerson(role,{photoZoom:Number(event.target.value)})}/></label><label>좌우 <input type="range" min="0" max="100" step="1" value={person.photoFocusX ?? 50} onChange={event => updateCouplePerson(role,{photoFocusX:Number(event.target.value)})}/></label><label>상하 <input type="range" min="0" max="100" step="1" value={person.photoFocusY ?? 50} onChange={event => updateCouplePerson(role,{photoFocusY:Number(event.target.value)})}/></label><div className="dd-couple-photo-editor-actions"><button type="button" onClick={() => updateCouplePerson(role,{photoFocusX:50,photoFocusY:50,photoZoom:100})}>초점 초기화</button><button type="button" onClick={() => updateCouplePerson(role,{photoUrl:"",photoFocusX:50,photoFocusY:50,photoZoom:100})}>사진 빼기</button></div></div>}<Field label="소개글"><WeddingAutoTextarea maxLength={160} placeholder="사진 없이 소개글만 작성해도 표시돼요." value={person.intro || ""} onChange={event => updateCouplePerson(role, { intro: event.target.value })}/></Field><Field label="해시태그 (쉼표로 구분, 최대 8개)"><input value={(person.hashtags || []).join(", ")} placeholder="예: 여행, 커피, 산책" onChange={event => updateCouplePerson(role, { hashtags: event.target.value.split(",").slice(0,8).map(tag => tag.trim().slice(0,30)) })}/></Field></article>; })}</div><button type="button" className="dd-couple-preview-launch" onClick={() => setCouplePreviewOpen(true)}>👀 신랑·신부 소개 미리보기</button></>}</div></div></details>}
@@ -1907,6 +1967,7 @@ export default function CreateInvitation() {
       </> : <>
         <div className="dd-publish-dialog-icon" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></div>
         <h2 id="publish-confirm-title">초대장을 발행할까요?</h2>
+        {hasSampleDecor&&<p>표지에 기본 샘플 장식이 표시됩니다. 필요하면 표지 편집에서 교체하거나 숨길 수 있어요.</p>}
         <p>발행하면 초대장 링크가 활성화되어 소중한 분들에게 공유할 수 있어요.</p>
         <div className="dd-publish-dialog-credit"><span>사용 이용권</span><strong>1개</strong></div>
         {flowNotice && <p className="dd-publish-dialog-error" role="alert">{flowNotice}</p>}

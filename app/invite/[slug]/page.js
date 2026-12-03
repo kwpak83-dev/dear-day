@@ -1,4 +1,5 @@
 import { composeHeroTextLayers } from "../../../lib/hero-text-binding";
+import { scopedHeroDecorOverrides } from "../../../lib/hero-decor-overrides.mjs";
 import { PUBLIC_ORIGIN } from "../../../lib/public-origin.js";
 import { createClient } from "@supabase/supabase-js";
 import { notFound } from "next/navigation";
@@ -104,6 +105,7 @@ export default async function InvitationPage({ params, searchParams }) {
   const heroPresetId = event.hero_preset_id || settings.heroPresetId;
   const invitation = {
     ...settings,
+    heroDecorOverrides: scopedHeroDecorOverrides(settings.heroDecorOverrides, process.env.NEXT_PUBLIC_SUPABASE_URL, event.owner_id, event.id),
     heroPresetId,
     eventKind: event.kind || settings.eventKind || "wedding",
     templateId: event.template_id || settings.templateId || "",

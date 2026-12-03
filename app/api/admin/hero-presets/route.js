@@ -1,4 +1,5 @@
 import { normalizeHeroBinding } from "../../../../lib/hero-text-binding";
+import { HERO_DECOR_LABEL_LIMIT } from "../../../../lib/hero-decor-overrides.mjs";
 import { isHeroTextWidthPercent } from "../../../../lib/hero-text-width.mjs";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -107,6 +108,9 @@ function validConfig(value){
     if(!value.decorLayers.every((layer)=>layer&&typeof layer==="object"&&!Array.isArray(layer)
       &&typeof layer.id==="string"&&layer.id.length>0&&layer.id.length<=100
       &&typeof layer.assetId==="string"&&uuid.test(layer.assetId)
+      &&(layer.userReplaceable===undefined||typeof layer.userReplaceable==="boolean")
+      &&(layer.replacementLabel===undefined||(typeof layer.replacementLabel==="string"&&layer.replacementLabel.length<=HERO_DECOR_LABEL_LIMIT))
+      &&(layer.userReplaceable!==true||/^[a-zA-Z0-9_-]{1,100}$/.test(layer.id))
       &&decimal(layer.x,0,100)&&decimal(layer.y,0,100)&&decimal(layer.width,1,100)
       &&(layer.scaleX===undefined||decimal(layer.scaleX,10,300))&&(layer.scaleY===undefined||decimal(layer.scaleY,10,300))
       &&decimal(layer.rotation,-180,180)&&decimal(layer.opacity,0,1)

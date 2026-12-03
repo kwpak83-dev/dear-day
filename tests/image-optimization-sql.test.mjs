@@ -114,10 +114,18 @@ test("PGlite executes retention migrations and tests WebP claim ownership, reser
     await insertEvent(manual,"draft",0);
     await addObject(manualPath);
     await addObject(survivorPath);
-    for (let i=0;i<12;i++) await addObject(`${owner}/photo/${manual}/replaced-${i}.webp`);
+    const decorPreset = randomUUID();
+    const decorUrl = path => `https://fixture.supabase.co/storage/v1/object/public/invitation-photos/${path}`;
+    const decorSettings = path => ({ heroDecorOverrides: { [decorPreset]: { logo: { url: decorUrl(path), visible: false } } } });
+    const hiddenDecor = `${owner}/photo/${manual}/${randomUUID()}.webp`;
+    await addObject(hiddenDecor);
+    await db.query("update events set settings=$2 where id=$1",[manual,decorSettings(hiddenDecor)]);
+    assert.equal((await db.query("select storage_path from invitation_storage_object_references where event_id=$1 and storage_path=$2",[manual,hiddenDecor])).rows.length,1);
+    for (let i=0;i<11;i++) await addObject(`${owner}/photo/${manual}/replaced-${i}.webp`);
     const rev=(await db.query("select updated_at from events where id=$1",[manual])).rows[0].updated_at;
     const deleteManual=(event, revision)=>db.query("select delete_invitation_and_queue_storage($1,$2,$3) result",[event,owner,revision]);
     assert.deepEqual((await deleteManual(manual,rev)).rows[0].result,{queued:13,held:0,photo_only:true});
+    assert.equal((await db.query("select storage_path from invitation_storage_cleanup_jobs where event_id=$1 and storage_path=$2",[manual,hiddenDecor])).rows.length,1);
     assert.equal((await deleteManual(manual,rev)).rows[0].result,null);
     await assert.rejects(addObject(`${owner}/gallery/${manual}/late.webp`),/fenced/);
     const [manualJob]=(await db.query("select id from invitation_storage_cleanup_jobs where storage_path=$1",[manualPath])).rows;
@@ -143,12 +151,14 @@ test("PGlite executes retention migrations and tests WebP claim ownership, reser
     const zeroRev=(await db.query("select updated_at from events where id=$1",[zero])).rows[0].updated_at;
     assert.deepEqual((await deleteManual(zero,zeroRev)).rows[0].result,{queued:0,held:0,photo_only:true});
     const auto=randomUUID(),autoPath=`${owner}/notice/${auto}/notice-original.png`;
+    const autoDecor=`${owner}/photo/${auto}/${randomUUID()}.webp`;
     await insertEvent(auto,"draft",40);
     await addObject(autoPath);
+    await addObject(autoDecor);
     await db.query("select reconcile_invitation_deletion_schedule(array[$1::uuid])",[auto]);
     const [autoJob]=(await db.query("select id from invitation_deletion_jobs where event_id=$1",[auto])).rows;
     const [autoClaim]=(await db.query("select claim_token from claim_invitation_deletion_job($1)",[autoJob.id])).rows;
     assert.equal((await db.query("select finalize_invitation_deletion($1,$2) ok",[autoJob.id,autoClaim.claim_token])).rows[0].ok,true);
-    assert.equal((await db.query("select storage_path from invitation_storage_cleanup_jobs where event_id=$1",[auto])).rows[0].storage_path,autoPath);
+    assert.deepEqual((await db.query("select storage_path from invitation_storage_cleanup_jobs where event_id=$1 order by storage_path",[auto])).rows.map(row=>row.storage_path),[autoPath,autoDecor]);
   }finally{await db.close()}
 });

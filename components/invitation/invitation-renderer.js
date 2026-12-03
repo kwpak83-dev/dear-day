@@ -6,6 +6,7 @@ import ModernTemplate from "./templates/modern-template";
 import RomanticTemplate from "./templates/romantic-template";
 import { getInvitationPresentation } from "./presentation";
 import { normalizeTemplateConfig } from "../../lib/template-config";
+import { applyHeroDecorOverride } from "../../lib/hero-decor-overrides.mjs";
 import { applyBodyStyleOverrides } from "../../lib/body-style-overrides";
 import { readHeroPhotoGrayscaleChoice } from "../../lib/hero-photo-grayscale";
 import { readHeroPhotoSaturationChoice } from "../../lib/hero-photo-saturation";
@@ -54,6 +55,10 @@ export default function InvitationRenderer({ invitation, eventKind, eventTypeCon
   const grayscaleChoices = invitation?.heroPhotoGrayscaleOverrides;
   const saturationChoices = invitation?.heroPhotoSaturationOverrides;
   const selectedPresetId = invitation?.heroPresetId;
+  const decorOverrides = invitation?.heroDecorOverrides?.[selectedPresetId];
+  if (decorOverrides && Array.isArray(normalizedConfig.hero?.decorLayers)) {
+    normalizedConfig.hero.decorLayers = normalizedConfig.hero.decorLayers.map(layer => applyHeroDecorOverride(layer, decorOverrides[layer.id]));
+  }
   const coverSaturationChoice = readHeroPhotoSaturationChoice(saturationChoices, selectedPresetId);
   const coverGrayscaleChoice = readHeroPhotoGrayscaleChoice(grayscaleChoices, selectedPresetId);
   if (coverSaturationChoice !== undefined && ["photo", "frame"].includes(normalizedConfig?.hero?.mode)) {
