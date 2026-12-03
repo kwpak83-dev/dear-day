@@ -226,7 +226,7 @@ brideMotherDeceased: false,
 date: "", time: "", venue: "", venueAddress: "", venueBuilding: "", venueDetail: "", transportPublicEnabled: false, transportPublic: "", transportCarEnabled: false, transportCar: "", transportParkingEnabled: false, transportParking: "", groomBank: "", groomAccount: "", groomAccountHolder: "", groomFatherBank: "", groomFatherAccount: "", groomFatherAccountHolder: "", groomMotherBank: "", groomMotherAccount: "", groomMotherAccountHolder: "", brideBank: "", brideAccount: "", brideAccountHolder: "", brideFatherBank: "", brideFatherAccount: "", brideFatherAccountHolder: "", brideMotherBank: "", brideMotherAccount: "", brideMotherAccountHolder: "", message: "" };
 const mapClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
 
-function Field({ label, children, fieldKey }) { const icon = fieldKey === "date" ? "📅" : fieldKey === "time" ? "🕒" : fieldKey === "venue" ? "📍" : fieldKey === "venueAddress" ? "🗺️" : label === "상세주소" ? "🏢" : null; return <label className="form-field" data-field-key={fieldKey || undefined}><span>{icon ? `${icon}  ` : ""}{label}</span>{children}</label>; }
+function Field({ label, children, fieldKey, hint }) { const icon = fieldKey === "date" ? "📅" : fieldKey === "time" ? "🕒" : fieldKey === "venue" ? "📍" : fieldKey === "venueAddress" ? "🗺️" : label === "상세주소" ? "🏢" : null; return <label className="form-field" data-field-key={fieldKey || undefined}><span>{icon ? `${icon}  ` : ""}{label}{hint && <small style={{ marginLeft: 6, fontSize: 11, fontWeight: 400, color: "#777", whiteSpace: "normal" }}>{hint}</small>}</span>{children}</label>; }
 
 const parseBirthDate = value => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
@@ -1264,6 +1264,16 @@ export default function CreateInvitation() {
   // Preserve an existing selection even if an administrator changes its categories.
   const selectedBgmTrack = bgmTracks.find((track) => track.id === invitation.userBgmTrackId) || null;
   const visibleBgmTracks = bgmTracks.filter((track) => track.isActive !== false && (!track.eventKinds?.length || track.eventKinds.includes(invitation.eventKind)));
+  const gatheringHeroFields = new Set();
+  if (invitation.eventKind === "gathering") {
+    const layers = composedTemplateRender.config?.hero?.textLayers || [];
+    for (const layer of layers) {
+      if ((activeHeroLayerOverrides(invitation)[layer.id]?.visible ?? layer.visible) === false || readHeroDirectText(invitation, layer) !== undefined) continue;
+      const binding = normalizeHeroBinding(layer.binding);
+      const target = binding ? (binding.type === "field" ? binding.target : null) : ({ event_title: "eventTitle", event_subtitle: "eventSubtitle" })[layer.source];
+      if (target === "eventTitle" || target === "eventSubtitle") gatheringHeroFields.add(target);
+    }
+  }
   const renderConfigField = (field) => {
     if (field.type === "splitName") {
       const lastKey = `${field.key}LastName`;
@@ -1391,7 +1401,9 @@ export default function CreateInvitation() {
     />
   </div>
 );
-    return <Field key={field.key} label={field.label} fieldKey={field.key}><input type={field.type} inputMode={field.inputMode} placeholder={field.placeholder} value={invitation[field.key] || ""} onChange={(e) => update(field.key, e.target.value)} /></Field>;
+    const gatheringSubtitle = invitation.eventKind === "gathering" && field.key === "eventSubtitle";
+    const hint = gatheringHeroFields.has(field.key) ? (field.key === "eventTitle" ? "※ 표지 제목에 자동 반영됩니다." : "※ 표지 부제목에 자동 반영됩니다.") : undefined;
+    return <Field key={field.key} label={gatheringSubtitle ? "행사 부제목" : field.label} hint={hint} fieldKey={field.key}><input type={field.type} inputMode={field.inputMode} placeholder={field.placeholder} value={invitation[field.key] || ""} onChange={(e) => update(field.key, e.target.value)} /></Field>;
   };
 
   const showSavedToast = (message, { validation = false } = {}) => {
