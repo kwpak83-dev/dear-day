@@ -4,11 +4,11 @@ import { useId } from "react";
 
 export default function PhotoFilePicker({
   registered = false, count = 0, limit, multiple = false, uploading = false,
-  disabled = false, onChange, accept, error, "aria-label": label, "aria-describedby": describedBy,
+  disabled = false, onChange, accept, error, emptyAction = "사진 선택", "aria-label": label, "aria-describedby": describedBy,
 }) {
   const statusId = useId();
   const errorId = useId();
-  const action = uploading ? "업로드 중…" : multiple ? "사진 추가" : registered ? "사진 변경" : "사진 선택";
+  const action = uploading ? "업로드 중…" : multiple ? "사진 추가" : registered ? "사진 변경" : emptyAction;
   const status = multiple ? `${count} / ${limit}장 등록`
     : uploading ? "사진 처리 중" : registered ? "사진 등록 완료" : "등록된 사진 없음";
 

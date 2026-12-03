@@ -1,5 +1,5 @@
 import { normalizeHeroBinding } from "../../../../lib/hero-text-binding";
-import { HERO_DECOR_LABEL_LIMIT } from "../../../../lib/hero-decor-overrides.mjs";
+import { HERO_DECOR_LABEL_LIMIT, validHeroDecorAdditionSlots } from "../../../../lib/hero-decor-overrides.mjs";
 import { isHeroTextWidthPercent } from "../../../../lib/hero-text-width.mjs";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -116,6 +116,7 @@ function validConfig(value){
       &&decimal(layer.rotation,-180,180)&&decimal(layer.opacity,0,1)
       &&Number.isInteger(layer.zIndex)&&layer.zIndex>=0&&layer.zIndex<=100
       &&typeof layer.visible==="boolean"))return false;
+    if(!validHeroDecorAdditionSlots(value.decorLayers))return false;
     if(new Set(value.decorLayers.map((layer)=>layer.id)).size!==value.decorLayers.length)return false;
   }
   if(value.textLayers===undefined)return true;

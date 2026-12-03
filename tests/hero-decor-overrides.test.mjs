@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyHeroDecorOverride, heroDecorLabel, heroDecorOverrides, heroDecorPhotoPath, scopedHeroDecorOverrides } from "../lib/hero-decor-overrides.mjs";
+import { applyHeroDecorOverride, heroDecorImageSource, heroDecorLabel, isHeroDecorAddition, validHeroDecorAdditionSlots, heroDecorOverrides, heroDecorPhotoPath, scopedHeroDecorOverrides } from "../lib/hero-decor-overrides.mjs";
 import { validateHeroDecorSave } from "../lib/validate-hero-decor-save.mjs";
 import { normalizeTemplateConfig } from "../lib/template-config.js";
 
@@ -72,4 +72,37 @@ test("save verifies opt-in and uploaded reservation, while retaining unchanged i
   assert.equal(await validate({},input({url})),null);
   assert.equal(await validate(input({url:url.replace(eventId,presetId)})),400);
   assert.deepEqual(calls,[]);
+});
+
+test("optional HERO addition slots survive normalization and count only opted-in slots", () => {
+  const first = { ...layer, additionSlot: true, replacementLabel: "" };
+  const second = { ...first, id: "secondary", replacementLabel: "파트너 로고" };
+  const legacy = { ...layer, id: "legacy" };
+  const config = normalizeTemplateConfig({ hero: { decorLayers: [first, second, legacy] } });
+  assert.equal(config.hero.decorLayers.filter(isHeroDecorAddition).length, 2);
+  assert.equal(heroDecorLabel(config.hero.decorLayers[0], "추가 이미지 1"), "추가 이미지 1");
+  assert.equal(heroDecorLabel(config.hero.decorLayers[1], "추가 이미지 2"), "파트너 로고");
+  assert.equal(config.hero.decorLayers[2].additionSlot, undefined);
+  assert.ok(validHeroDecorAdditionSlots([first]));
+  assert.ok(validHeroDecorAdditionSlots([first, second, legacy]));
+  assert.equal(validHeroDecorAdditionSlots([first, second, { ...first, id: "third" }]), false);
+  assert.equal(validHeroDecorAdditionSlots([{ ...first, userReplaceable: false }]), false);
+  assert.equal(validHeroDecorAdditionSlots([{ ...first, additionSlot: "true" }]), false);
+});
+
+test("the shared DUMMY never renders for an empty addition slot, and overrides stay independent", () => {
+  const first = { ...layer, additionSlot: true, x: 30 };
+  const second = { ...first, id: "secondary", x: 70 };
+  const assets = { [assetId]: "/opaque-fixture.png", [assetId + ":mobile"]: "/mobile-fixture.webp" };
+  assert.equal(heroDecorImageSource(first, assets), undefined);
+  const rendered = applyHeroDecorOverride(first, { url, x: 12, visible: false });
+  assert.equal(heroDecorImageSource(rendered, assets), url);
+  assert.equal(rendered.visible, false);
+  assert.equal(rendered.x, 12);
+  assert.equal(heroDecorImageSource(second, assets), undefined);
+  assert.equal(second.x, 70);
+  assert.equal(heroDecorImageSource(applyHeroDecorOverride(first, {}), assets), undefined);
+  assert.equal(heroDecorImageSource(applyHeroDecorOverride({ ...first, additionSlot: false }, { url }), assets), url);
+  assert.equal(heroDecorImageSource(applyHeroDecorOverride({ ...first, userReplaceable: false }, { url }), assets), assets[assetId]);
+  assert.equal(heroDecorImageSource(layer, assets), assets[assetId]);
 });

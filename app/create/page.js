@@ -1261,6 +1261,7 @@ export default function CreateInvitation() {
   const replaceableDecor = (selectedHero?.config?.decorLayers || []).filter(layer => layer.userReplaceable === true);
   const activeDecorOverrides = invitation.heroDecorOverrides?.[invitation.heroPresetId];
   const hasSampleDecor = replaceableDecor.some(layer => {
+    if (layer.additionSlot === true) return false;
     const override = activeDecorOverrides?.[layer.id];
     return !override?.url && (override?.visible ?? layer.visible) !== false;
   });
