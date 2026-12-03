@@ -5381,3 +5381,11 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
   .dd-hero-wording-modal .dd-hero-wording-linebreak-help{order:1;flex:1 1 0;min-width:0}
   .dd-hero-wording-modal .dd-hero-text-modal-row>label{order:2}
 }
+
+/* HERO text binding status and explicit restore action. */
+.dd-hero-wording-modal .dd-hero-binding-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px}
+.dd-hero-wording-modal .dd-hero-binding-state{display:inline-flex;align-items:center;gap:5px;color:#927d6d;font-size:12px;line-height:1.5}
+.dd-hero-wording-modal .dd-hero-binding-state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.dd-hero-wording-modal .dd-hero-binding-restore{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin-left:auto;padding:6px 10px;min-height:30px;box-sizing:border-box;border:1px solid #d8cec6;border-radius:6px;background:#faf7f4;color:#5b4d43;font:inherit;font-size:12px;font-weight:600;line-height:1.4;cursor:pointer;white-space:nowrap}
+.dd-hero-wording-modal .dd-hero-binding-restore:hover{background:#eee7e0}
+.dd-hero-wording-modal .dd-hero-binding-restore:focus-visible{outline:2px solid #927d6d;outline-offset:2px}
