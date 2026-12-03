@@ -166,6 +166,7 @@ export async function POST(request){
   const value=fields(await request.json().catch(()=>null)); if(!value) return json({error:"Hero 프리셋 정보를 확인해 주세요."},400);
   const id=randomUUID(); const {error}=await auth.serverClient.from("hero_presets").insert({id,...value});
   if(error?.code==="23505") return json({error:"이미 사용 중인 preset key예요."},409);
+  if(error?.code==="DD001") return json({error:"삭제 중이거나 파일이 없는 HERO 장식이 있어요. 라이브러리를 새로고침하고 해당 장식을 제거해 주세요."},409);
   if(error) return json({error:"Hero 프리셋을 등록하지 못했어요."},500);
   return json({id},201);
 }
@@ -178,6 +179,7 @@ export async function PATCH(request){
   if(existing.preset_key!==value.preset_key) return json({error:"기존 preset key는 변경할 수 없어요."},400);
   const {preset_key:_key,...updates}=value; updates.updated_at=new Date().toISOString();
   const {data:saved,error}=await auth.serverClient.from("hero_presets").update(updates).eq("id",body.id).select("id,name,preset_key,description,status,is_visible,sort_order,event_kind,config,created_at,updated_at").single();
+  if(error?.code==="DD001") return json({error:"삭제 중이거나 파일이 없는 HERO 장식이 있어요. 라이브러리를 새로고침하고 해당 장식을 제거해 주세요."},409);
   if(error||!saved) return json({error:"Hero 프리셋을 수정하지 못했어요."},500);
   return json({id:body.id,preset:saved});
 }

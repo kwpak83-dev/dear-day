@@ -5,6 +5,9 @@ import { createClient } from "@supabase/supabase-js";
 
 const bucket="template-assets",folder="hero-decoration-library",maxBytes=15*1024*1024;
 const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const originalFile=/^([0-9a-f-]{36})\.(jpg|png|webp)$/i;
+const mobileFile=/^([0-9a-f-]{36})-mobile\.webp$/i;
 const fail=(error,status)=>Response.json({error},{status});
 async function admin(request){
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY,token=request.headers.get("authorization")?.replace(/^Bearer\s+/i,"");
@@ -17,8 +20,48 @@ async function admin(request){
  return {client};
 }
 function validImage(bytes,mime){if(mime==="image/jpeg")return bytes.length>3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(mime==="image/png")return bytes.length>8&&Buffer.from(bytes.subarray(0,8)).equals(Buffer.from([137,80,78,71,13,10,26,10]));return mime==="image/webp"&&bytes.length>12&&Buffer.from(bytes.subarray(0,4)).toString()==="RIFF"&&Buffer.from(bytes.subarray(8,12)).toString()==="WEBP";}
-function item(client,file,mobileIds){const id=file.name.split(".")[0];return {id,name:file.metadata?.originalName||file.name,storage_path:`${folder}/${file.name}`,url:client.storage.from(bucket).getPublicUrl(`${folder}/${file.name}`).data.publicUrl,...(mobileIds.has(id)?{mobile_storage_path:`${folder}/${id}-mobile.webp`,mobileUrl:client.storage.from(bucket).getPublicUrl(`${folder}/${id}-mobile.webp`).data.publicUrl}:{}),created_at:file.created_at||null};}
-export async function GET(request){const a=await admin(request);if(a.error)return fail(a.error,a.status);const {data,error}=await a.client.storage.from(bucket).list(folder,{limit:1000,sortBy:{column:"created_at",order:"desc"}});if(error)return fail("장식 라이브러리를 불러오지 못했어요.",500);return Response.json({assets:(data||[]).filter(x=>/^[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(x.name)).map(x=>item(a.client,x,new Set((data||[]).filter(f=>/^[0-9a-f-]{36}-mobile\.webp$/i.test(f.name)).map(f=>f.name.slice(0,-12)))))},{headers:{"Cache-Control":"no-store"}});}
+function item(client,file,mobilePaths){
+ const id=file.name.split(".")[0].toLowerCase();
+ const storage_path=`${folder}/${file.name}`;
+ const mobile_storage_path=mobilePaths.get(id);
+ const storage=client.storage.from(bucket);
+ return {id,name:file.metadata?.originalName||file.name,storage_path,url:storage.getPublicUrl(storage_path).data.publicUrl,
+  ...(mobile_storage_path?{mobile_storage_path,mobileUrl:storage.getPublicUrl(mobile_storage_path).data.publicUrl}:{}),created_at:file.created_at||null};
+}
+export async function GET(request){
+ const a=await admin(request);if(a.error)return fail(a.error,a.status);
+ const management=new URL(request.url).searchParams.get("usage")==="1";
+ const files=[];
+ const pageSize=100;
+ for(let offset=0;;offset+=pageSize){
+  const {data,error}=await a.client.storage.from(bucket).list(folder,{limit:pageSize,offset,sortBy:{column:"name",order:"asc"}});
+  if(error||!Array.isArray(data))return fail("장식 라이브러리를 불러오지 못했어요.",500);
+  files.push(...data);
+  if(data.length<pageSize)break;
+ }
+ const mobilePaths=new Map();
+ for(const file of files){
+  const id=mobileFile.exec(file.name)?.[1].toLowerCase();
+  if(id)mobilePaths.set(id,`${folder}/${file.name}`);
+ }
+ const assets=new Map();
+ for(const file of files){
+  const id=originalFile.exec(file.name)?.[1].toLowerCase();
+  if(id&&uuid.test(id))assets.set(id,item(a.client,file,mobilePaths));
+ }
+ const {data,error}=await a.client.rpc("hero_decoration_usage",{p_ids:management?[...assets.keys()]:[]});
+ const known=!error&&data?.usage&&Array.isArray(data.pending);
+ const pending=new Set(known?data.pending:[]);
+ if(management){
+  for(const id of pending)if(!assets.has(id))assets.set(id,{id,name:id});
+ }else{
+  for(const id of pending)assets.delete(id);
+ }
+ return Response.json({assets:[...assets.values()].sort((a,b)=>(b.created_at||"").localeCompare(a.created_at||"")).map(asset=>{
+  const usedBy=known?(data.usage[asset.id]||[]):[];
+  return {...asset,usedBy,usageStatus:!known?"unknown":pending.has(asset.id)?"pending":usedBy.length?"used":"unused"};
+ })},{headers:{"Cache-Control":"no-store"}});
+}
 export async function POST(request){
  const a=await admin(request);if(a.error)return fail(a.error,a.status);
  const form=await request.formData().catch(()=>null),file=form?.get("file"),mobile=form?.get("mobile");
@@ -50,15 +93,20 @@ export async function POST(request){
 
 export async function DELETE(request){
  const a=await admin(request);if(a.error)return fail(a.error,a.status);
- const id=new URL(request.url).searchParams.get("id");
- if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id||""))return fail("삭제할 장식 정보가 올바르지 않아요.",400);
- const {data:presets,error:presetError}=await a.client.from("hero_presets").select("id,name,config");
- if(presetError)return fail("장식 사용 여부를 확인하지 못했어요.",500);
- const used=(presets||[]).filter(p=>(Array.isArray(p.config?.decorLayers)&&p.config.decorLayers.some(layer=>layer?.assetId===id))||(Array.isArray(p.config?.photoLayers)&&p.config.photoLayers.some(layer=>layer?.sampleAssetId===id)));
- if(used.length)return Response.json({error:`현재 ${used.length}개 Hero에서 사용 중인 장식입니다. Hero에서 먼저 제거한 뒤 삭제해 주세요.`,usedBy:used.map(p=>({id:p.id,name:p.name}))},{status:409});
- const {data:files,error:listError}=await a.client.storage.from(bucket).list(folder,{limit:1000});
- if(listError)return fail("장식 파일을 확인하지 못했어요.",500);
- const file=(files||[]).find(x=>x.name.startsWith(`${id}.`));if(!file)return fail("장식 파일을 찾지 못했어요.",404);
- // Shared decoration objects are retained until reference registration and deletion are serialized.
- return Response.json({id,physicalDeletionDeferred:true});
+ const id=new URL(request.url).searchParams.get("id")?.toLowerCase();
+ if(!uuid.test(id||""))return fail("삭제할 장식 정보가 올바르지 않아요.",400);
+ const {data,error}=await a.client.rpc("begin_hero_decoration_deletion",{p_id:id});
+ if(error?.code==="PGRST202")return Response.json({id,physicalDeletionDeferred:true},{status:503});
+ if(error)return fail("장식 사용 여부 또는 삭제 보호를 확인하지 못했어요.",503);
+ if(data?.status==="used")return Response.json({error:"사용 중인 장식입니다. 사용처에서 제거한 후 다시 시도해 주세요.",usedBy:data.usedBy},{status:409});
+ if(data?.status==="missing")return fail("장식 파일을 찾지 못했어요.",404);
+ const allowed=new Set([".jpg",".png",".webp","-mobile.webp"].map(suffix=>`${folder}/${id}${suffix}`));
+ if(data?.status!=="fenced"||!Array.isArray(data.paths)||data.paths.some(path=>typeof path!=="string"||!path.startsWith(`${folder}/`)||!allowed.has(path.toLowerCase())))return fail("안전한 삭제 범위를 확인하지 못했어요.",503);
+ if(data.paths.length){
+  const {error:removeError}=await a.client.storage.from(bucket).remove(data.paths);
+  if(removeError)return fail("일부 파일이 남아 있을 수 있어요. 삭제를 다시 시도해 주세요.",502);
+ }
+ const {data:verified,error:verifyError}=await a.client.rpc("finish_hero_decoration_deletion",{p_id:id});
+ if(verifyError||verified!==true)return fail("파일 삭제를 확인하지 못했어요. 삭제를 다시 시도해 주세요.",502);
+ return Response.json({id,deleted:true});
 }
