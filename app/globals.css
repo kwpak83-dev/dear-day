@@ -5372,3 +5372,12 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-decor-sliders input[type=range]{width:100%;margin:0;accent-color:#5b4d43}
 .dd-hero-decor-modal .dd-hero-text-modal-nav button{width:100%;flex:1}
 .dd-hero-decor-modal .dd-hero-text-modal-nav{display:flex}
+
+/* HERO wording input guidance: keep the visibility control clear on narrow screens. */
+.dd-hero-wording-modal .dd-hero-text-modal-row{flex-wrap:wrap;gap:4px 8px}
+.dd-hero-wording-modal .dd-hero-text-modal-row>strong,.dd-hero-wording-modal .dd-hero-text-modal-row>label{flex:none}
+.dd-hero-wording-modal .dd-hero-wording-linebreak-help{flex:1 0 100%;font-size:11px;font-weight:400;line-height:1.5;color:#927d6d}
+@media(min-width:901px){
+  .dd-hero-wording-modal .dd-hero-wording-linebreak-help{order:1;flex:1 1 0;min-width:0}
+  .dd-hero-wording-modal .dd-hero-text-modal-row>label{order:2}
+}
