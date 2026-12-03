@@ -1,4 +1,5 @@
 import { composeHeroTextLayers } from "../../../../lib/hero-text-binding";
+import { scopedHeroDecorOverrides } from "../../../../lib/hero-decor-overrides.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getTemplateAssetReferences, resolveTemplateAssetUrls, applySaleTemplateStyles } from "../../../../lib/template-config";
@@ -80,5 +81,6 @@ export async function GET(request){
    for(const asset of [frame,background])if(asset)templateAssets[asset.id]=db.storage.from(asset.storage_bucket).getPublicUrl(asset.storage_path).data.publicUrl;
   }
  }
- return json({event:{id:event.id,slug:event.slug,kind:event.kind,status:event.status,updatedAt:event.updated_at,publishedAt:event.published_at,templateId:event.template_id,heroPresetId:event.hero_preset_id,invitation:{...(event.settings||{}),eventKind:event.kind,templateId:event.template_id,heroPresetId:event.hero_preset_id,coverPhotoUrl:event.settings?.coverPhotoUrl||event.settings?.coverPhoto||event.cover_image_url||""}},templateConfig,templateAssets,galleryPhotos,eventTypeConfig});
+ const heroDecorOverrides=scopedHeroDecorOverrides(event.settings?.heroDecorOverrides,url,event.owner_id,event.id);
+ return json({event:{id:event.id,slug:event.slug,kind:event.kind,status:event.status,updatedAt:event.updated_at,publishedAt:event.published_at,templateId:event.template_id,heroPresetId:event.hero_preset_id,invitation:{...(event.settings||{}),heroDecorOverrides,eventKind:event.kind,templateId:event.template_id,heroPresetId:event.hero_preset_id,coverPhotoUrl:event.settings?.coverPhotoUrl||event.settings?.coverPhoto||event.cover_image_url||""}},templateConfig,templateAssets,galleryPhotos,eventTypeConfig});
 }

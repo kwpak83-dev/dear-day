@@ -13,6 +13,8 @@ import { getAllMissingRequiredFields } from "../../../lib/event-config";
 import { calculateRetentionDates, isEventReadOnly } from "../../../lib/invitation-retention";
 import { getTemplateAssetReferences, resolveTemplateAssetUrls, applySaleTemplateStyles } from "../../../lib/template-config";
 import { preserveCardShareMetadata } from "../../../lib/card-share-image";
+import { validateHeroDecorSave } from "../../../lib/validate-hero-decor-save.mjs";
+import { scopedHeroDecorOverrides } from "../../../lib/hero-decor-overrides.mjs";
 import { addEventCardImages } from "../../../lib/event-card-images";
 import { validHeroPhotoSaturationOverrides } from "../../../lib/hero-photo-saturation";
 import { validHeroPhotoGrayscaleOverrides } from "../../../lib/hero-photo-grayscale";
@@ -222,6 +224,10 @@ export async function GET(request) {
     }
   }
   await addSharedBodyDecorationAssets(auth.supabase, renderData);
+  if (event?.settings?.heroDecorOverrides !== undefined) {
+    event.settings = { ...event.settings, heroDecorOverrides: scopedHeroDecorOverrides(event.settings.heroDecorOverrides,
+      process.env.NEXT_PUBLIC_SUPABASE_URL, auth.user.id, event.id) };
+  }
   return json({ event, ...renderData });
 }
 
@@ -298,6 +304,14 @@ export async function POST(request) {
     }
   }
   if (isEventReadOnly(existing)) return json({ error: "행사가 종료되어 초대장을 수정할 수 없어요." }, 409);
+  if (invitation.heroDecorOverrides !== undefined) {
+    const status = await validateHeroDecorSave(supabase, {
+      input: invitation.heroDecorOverrides, previous: existing?.settings?.heroDecorOverrides,
+      origin: process.env.NEXT_PUBLIC_SUPABASE_URL, ownerId: user.id, eventId: existing?.id,
+    });
+    if (status) return json({ error: status === 503 ? "HERO 장식의 저장 정보를 확인하지 못했어요." :
+      "HERO 장식 설정 또는 이미지가 유효하지 않아요. 선택한 디자인과 이미지를 확인해 주세요." }, status);
+  }
   if (existing?.retention_v2 && ["published", "suspended"].includes(existing.status) && startsAt && new Date(startsAt).getTime() <= Date.now()) return json({ error: "발행된 초대장의 행사 날짜를 과거 또는 현재 시각으로 변경할 수 없어요." }, 409);
   if (heroPresetId) { const { data: hero, error: heroError } = await supabase.from("hero_presets").select("id,status,is_visible").eq("id", heroPresetId).maybeSingle(); if (heroError) return json({ error: "선택한 Hero를 확인하지 못했어요." }, 500); if (!hero) return json({ error: "선택한 Hero를 찾지 못했어요." }, 409); if (!existing && (hero.status !== "on_sale" || !hero.is_visible)) { const { data: linked, error: linkedError } = await supabase.from("completed_templates").select("id").eq("hero_preset_id", heroPresetId).eq("is_visible", true).limit(1); if (linkedError || !linked?.length) return json({ error: "현재 사용할 수 없는 Hero예요." }, 409); } }
 
@@ -351,7 +365,7 @@ export async function POST(request) {
     ...(hasHeroPresetId ? { hero_preset_id: heroPresetId } : {}),
     title: getInvitationTitle(invitation, eventKind),
     starts_at: startsAt,
-    settings: { ...preserveCardShareMetadata(invitation, existing?.settings), ...(invitation.heroLayerOverridesPresetId === undefined && existing?.settings?.heroLayerOverridesPresetId !== undefined ? { heroLayerOverridesPresetId: existing.settings.heroLayerOverridesPresetId } : {}), ...(invitation.heroLayerOverrides === undefined && existing?.settings?.heroLayerOverridesPresetId && existing.settings.heroLayerOverrides !== undefined ? { heroLayerOverrides: existing.settings.heroLayerOverrides } : {}), ...(invitation.heroEnglishNames !== undefined || existing?.settings?.heroEnglishNames !== undefined ? { heroEnglishNames: normalizeHeroEnglishNames(invitation.heroEnglishNames ?? existing?.settings?.heroEnglishNames) } : {}), ...(invitation.heroBoundTextOverrides !== undefined || existing?.settings?.heroBoundTextOverrides !== undefined ? { heroBoundTextOverrides: normalizeHeroBoundOverrides(invitation.heroBoundTextOverrides ?? existing?.settings?.heroBoundTextOverrides) } : {}), ...(invitation.heroPhotoSaturationOverrides === undefined && existing?.settings?.heroPhotoSaturationOverrides !== undefined ? { heroPhotoSaturationOverrides: existing.settings.heroPhotoSaturationOverrides } : {}), ...(eventKind === "first_birthday" ? { timelineMovingClipart: normalizeTimelineClipart(invitation.timelineMovingClipart === undefined ? existing?.settings?.timelineMovingClipart : invitation.timelineMovingClipart) } : {}), heroPhotoGrayscaleOverrides: invitation.heroPhotoGrayscaleOverrides === undefined ? (existing?.settings?.heroPhotoGrayscaleOverrides || {}) : invitation.heroPhotoGrayscaleOverrides, ...(eventKind === "wedding" ? { coupleIntro: normalizeCoupleIntro(invitation.coupleIntro === undefined ? existing?.settings?.coupleIntro : invitation.coupleIntro), loveStory: normalizeLoveStory(invitation.loveStory === undefined ? existing?.settings?.loveStory : invitation.loveStory) } : {}), rsvpOptions: { mealEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.mealEnabled : invitation.rsvpOptions?.mealEnabled) === true, shuttleBusEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.shuttleBusEnabled : invitation.rsvpOptions?.shuttleBusEnabled) === true }, program: normalizeProgram(invitation.program === undefined ? existing?.settings?.program : invitation.program), notice: prepareNoticeForSave(invitation.notice, existing?.settings?.notice) },
+    settings: { ...preserveCardShareMetadata(invitation, existing?.settings), ...(invitation.heroDecorOverrides === undefined && existing?.settings?.heroDecorOverrides !== undefined ? { heroDecorOverrides: existing.settings.heroDecorOverrides } : {}), ...(invitation.heroLayerOverridesPresetId === undefined && existing?.settings?.heroLayerOverridesPresetId !== undefined ? { heroLayerOverridesPresetId: existing.settings.heroLayerOverridesPresetId } : {}), ...(invitation.heroLayerOverrides === undefined && existing?.settings?.heroLayerOverridesPresetId && existing.settings.heroLayerOverrides !== undefined ? { heroLayerOverrides: existing.settings.heroLayerOverrides } : {}), ...(invitation.heroEnglishNames !== undefined || existing?.settings?.heroEnglishNames !== undefined ? { heroEnglishNames: normalizeHeroEnglishNames(invitation.heroEnglishNames ?? existing?.settings?.heroEnglishNames) } : {}), ...(invitation.heroBoundTextOverrides !== undefined || existing?.settings?.heroBoundTextOverrides !== undefined ? { heroBoundTextOverrides: normalizeHeroBoundOverrides(invitation.heroBoundTextOverrides ?? existing?.settings?.heroBoundTextOverrides) } : {}), ...(invitation.heroPhotoSaturationOverrides === undefined && existing?.settings?.heroPhotoSaturationOverrides !== undefined ? { heroPhotoSaturationOverrides: existing.settings.heroPhotoSaturationOverrides } : {}), ...(eventKind === "first_birthday" ? { timelineMovingClipart: normalizeTimelineClipart(invitation.timelineMovingClipart === undefined ? existing?.settings?.timelineMovingClipart : invitation.timelineMovingClipart) } : {}), heroPhotoGrayscaleOverrides: invitation.heroPhotoGrayscaleOverrides === undefined ? (existing?.settings?.heroPhotoGrayscaleOverrides || {}) : invitation.heroPhotoGrayscaleOverrides, ...(eventKind === "wedding" ? { coupleIntro: normalizeCoupleIntro(invitation.coupleIntro === undefined ? existing?.settings?.coupleIntro : invitation.coupleIntro), loveStory: normalizeLoveStory(invitation.loveStory === undefined ? existing?.settings?.loveStory : invitation.loveStory) } : {}), rsvpOptions: { mealEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.mealEnabled : invitation.rsvpOptions?.mealEnabled) === true, shuttleBusEnabled: (invitation.rsvpOptions === undefined ? existing?.settings?.rsvpOptions?.shuttleBusEnabled : invitation.rsvpOptions?.shuttleBusEnabled) === true }, program: normalizeProgram(invitation.program === undefined ? existing?.settings?.program : invitation.program), notice: prepareNoticeForSave(invitation.notice, existing?.settings?.notice) },
   };
 
   if (publish && !existing) return json({ error: "초대장을 먼저 임시 저장해 주세요." }, 409);
