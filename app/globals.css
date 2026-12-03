@@ -5357,3 +5357,18 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .create-page p.dd-editor-save-notice.is-success{color:#56816b}
 .create-page p.dd-editor-save-notice.is-error{color:#b74444}
 .create-page p.dd-editor-save-notice + button.dd-editor-bottom-save{margin-top:12px}
+
+
+/* User-replaceable HERO decoration controls */
+.dd-hero-decor-card legend{font-size:14px;font-weight:600;color:#5b4d43}
+.dd-hero-decor-card .dd-hero-decor-help{font-size:12px;line-height:1.55;color:#80756d;margin:8px 0}
+.dd-hero-decor-visible{display:flex;align-items:center;gap:6px;font-size:13px;color:#5b4d43;margin:10px 0}
+.dd-hero-decor-launch{display:flex;justify-content:space-between;align-items:center;width:100%;padding:11px 12px;border:1px solid #d8cec6;border-radius:8px;background:#faf7f4;color:#5b4d43;font-size:14px;font-weight:600;cursor:pointer}
+.dd-hero-decor-actions{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid #eee9e5;margin-top:12px;padding-top:12px}
+.dd-hero-decor-actions button{flex:1 1 120px;min-width:0;padding:9px 5px;border:1px solid #ded5ce;border-radius:7px;background:#fff;color:#655a53;font-size:12px;cursor:pointer}
+.dd-hero-decor-actions button.is-danger{color:#a34c46}
+.dd-hero-decor-sliders{border:0;margin:0;padding:0;min-width:0;display:grid;gap:10px}
+.dd-hero-decor-sliders label{display:grid;gap:5px;font-size:13px;color:#655a53}
+.dd-hero-decor-sliders input[type=range]{width:100%;margin:0;accent-color:#5b4d43}
+.dd-hero-decor-modal .dd-hero-text-modal-nav button{width:100%;flex:1}
+.dd-hero-decor-modal .dd-hero-text-modal-nav{display:flex}
