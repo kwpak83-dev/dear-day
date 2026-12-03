@@ -160,7 +160,7 @@ export async function GET(request) {
   if (auth.error) return json({ error: auth.error }, auth.status);
   const slug = searchParams.get("slug");
   const selectOwnedEvents = (includeRetention) => {
-    const columns = `slug,title,status,kind,template_id,template_version_id,hero_preset_id,starts_at,paid_at,published_at,service_started_at,service_expires_at,grace_ends_at,updated_at,settings${slug ? "" : ",cover_image_url"}${includeRetention ? ",retention_v2" : ""}`;
+    const columns = `id,slug,title,status,kind,template_id,template_version_id,hero_preset_id,starts_at,paid_at,published_at,service_started_at,service_expires_at,grace_ends_at,updated_at,settings${slug ? "" : ",cover_image_url"}${includeRetention ? ",retention_v2" : ""}`;
     const query = auth.supabase.from("events").select(columns).eq("owner_id", auth.user.id).order("updated_at", { ascending: false });
     return slug ? query.eq("slug", slug).limit(1) : query;
   };
