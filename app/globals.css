@@ -5393,6 +5393,7 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 /* Collection sample preview: align fixed controls with the 390px desktop canvas. */
 @media(min-width:801px){
   .invitation-quick-menu.invitation-quick-menu--modern.invitation-quick-menu--sales-preview{width:390px!important;max-width:calc(100% - 24px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important}
+  .shared-public-invitation .invitation-quick-menu.invitation-quick-menu--modern:not(.invitation-quick-menu--sales-preview):not(.invitation-quick-menu--desktop-live){width:540px!important;max-width:calc(100% - 24px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important}
   .dd-sales-preview-close{right:calc(50% - 195px)!important}
 }
 
