@@ -5395,3 +5395,10 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
   .invitation-quick-menu.invitation-quick-menu--modern.invitation-quick-menu--sales-preview{width:390px!important;max-width:calc(100% - 24px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important}
   .dd-sales-preview-close{right:calc(50% - 195px)!important}
 }
+
+
+/* First-entry quick menu guidance, matching the BGM hint. */
+.invitation-quick-menu .dd-quick-menu-hint{position:absolute;left:50%;bottom:calc(100% + 6px);display:inline-flex;align-items:center;gap:3px;width:max-content;max-width:none;height:24px;box-sizing:border-box;padding:2px 7px;border:1px solid #dcc8b8;border-radius:7px;background:rgba(255,249,244,.97);color:#806b5e;font-size:10px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 2px 7px #00000012;pointer-events:none;transform:translateX(-50%);animation:dd-quick-menu-hint-in .2s ease-out both}
+.invitation-quick-menu .dd-quick-menu-hint span{font-size:12px;line-height:1}
+@keyframes dd-quick-menu-hint-in{from{opacity:0;transform:translate(-50%,5px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){.invitation-quick-menu .dd-quick-menu-hint{animation:none}}
