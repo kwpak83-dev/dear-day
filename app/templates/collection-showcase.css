@@ -708,5 +708,7 @@
 
 /* Match the action area's page background and compact the category header. */
 .dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{background:#faf9f7!important;padding-top:2px!important;padding-bottom:2px!important}
-.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{min-height:60px!important;padding-top:2px!important;padding-bottom:4px!important;gap:1px}
-@media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{height:53px!important;min-height:53px!important;padding-top:2px!important;padding-bottom:3px!important;gap:2px}}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{min-height:60px!important;padding-top:2px!important;padding-bottom:4px!important;gap:2px;font-size:12px!important;font-weight:500}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button.active{font-weight:600}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button img{width:36px;height:36px}
+@media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{height:53px!important;min-height:53px!important;padding-top:2px!important;padding-bottom:3px!important;gap:2px;font-size:clamp(10px,3.05vw,12px)!important}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button img{width:28px;height:28px}}
