@@ -689,3 +689,12 @@
 .dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{width:100%!important;min-width:0!important;box-sizing:border-box;box-shadow:none!important;outline:none!important;white-space:nowrap!important}
 .dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:focus-visible{outline:2px solid #9a755e!important;outline-offset:1px}
 @media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{gap:4px!important;padding-inline:6px!important}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{height:58px!important;min-height:58px!important;font-size:clamp(8px,2.45vw,11px)!important;padding:3px 0 5px!important}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button img{width:30px;height:30px}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button span{white-space:nowrap!important;letter-spacing:-.06em}}
+
+/* Unified category header: illustrations remain unchanged, only the active icon is highlighted. */
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{width:100%!important;max-width:none!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:6px!important;padding:5px max(6px,calc((100% - 640px)/2)) 6px!important;background:#f8f5ef;border:0;border-bottom:1px solid #e5dfd6;border-radius:0;overflow:visible!important}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button,.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button.active{border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;color:#81766c}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button.active{color:#70523d;font-weight:600}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button img{border-radius:9px;background:transparent;box-sizing:border-box}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button.active img{background:#eeded2;box-shadow:0 0 0 4px #eeded2}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button::after{bottom:0;left:10%;right:10%;height:3px}
+@media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{gap:4px!important;padding:5px 6px 6px!important}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{height:58px!important;min-height:58px!important;gap:5px;padding:3px 0 5px!important}}
