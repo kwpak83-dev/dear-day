@@ -5389,3 +5389,9 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-wording-modal .dd-hero-binding-restore{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin-left:auto;padding:6px 10px;min-height:30px;box-sizing:border-box;border:1px solid #d8cec6;border-radius:6px;background:#faf7f4;color:#5b4d43;font:inherit;font-size:12px;font-weight:600;line-height:1.4;cursor:pointer;white-space:nowrap}
 .dd-hero-wording-modal .dd-hero-binding-restore:hover{background:#eee7e0}
 .dd-hero-wording-modal .dd-hero-binding-restore:focus-visible{outline:2px solid #927d6d;outline-offset:2px}
+
+/* Collection sample preview: align fixed controls with the 390px desktop canvas. */
+@media(min-width:801px){
+  .invitation-quick-menu.invitation-quick-menu--modern.invitation-quick-menu--sales-preview{width:390px!important;max-width:calc(100% - 24px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important}
+  .dd-sales-preview-close{right:calc(50% - 195px)!important}
+}
