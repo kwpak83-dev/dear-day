@@ -283,10 +283,10 @@
 }
 
 
-/* Category tabs: wrap from 모임·행사 onto a second row aligned under 결혼식. */
+/* Category tabs: six equal columns. */
 .dd-showcase-page .dd-showcase-categories{
  display:grid!important;
- grid-template-columns:repeat(4,max-content)!important;
+ grid-template-columns:repeat(6,minmax(0,1fr))!important;
  justify-content:center!important;
  align-content:start!important;
  gap:7px 7px!important;
@@ -673,13 +673,19 @@
 }
 
 /* Category illustration tabs: shared pastel clipart, compact single row. */
-.dd-showcase-page .dd-showcase-categories{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px!important;width:min(100%,640px);box-sizing:border-box;padding:8px 12px 6px!important;margin:0 auto!important;overflow:visible!important;align-items:stretch!important}
-.dd-showcase-page .dd-showcase-categories button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:64px!important;padding:4px 2px 7px!important;border:1px solid #e9e2da;border-radius:11px;background:#fbf9f5;color:#65554b;font-size:12px!important;font-weight:500;line-height:1.15!important;letter-spacing:-.045em;white-space:normal!important;cursor:pointer}
+.dd-showcase-page .dd-showcase-categories{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:7px!important;width:min(100%,640px);box-sizing:border-box;padding:8px 12px 6px!important;margin:0 auto!important;overflow:visible!important;align-items:stretch!important}
+.dd-showcase-page .dd-showcase-categories button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:64px!important;padding:4px 2px 7px!important;border:1px solid #e9e2da;border-radius:11px;background:#fbf9f5;color:#65554b;font-size:12px!important;font-weight:500;line-height:1.15!important;letter-spacing:-.045em;white-space:nowrap!important;cursor:pointer}
 .dd-showcase-page .dd-showcase-categories button img{width:40px;height:40px;object-fit:contain;flex:none}
-.dd-showcase-page .dd-showcase-categories button span{display:block;text-align:center;word-break:keep-all;overflow-wrap:anywhere}
+.dd-showcase-page .dd-showcase-categories button span{display:block;text-align:center;word-break:keep-all;overflow-wrap:normal}
 .dd-showcase-page .dd-showcase-categories button.active{background:#f6eae4;border-color:#a47c63;color:#654b3b;font-weight:600}
 .dd-showcase-page .dd-showcase-categories button::after{content:"";position:absolute;bottom:-4px;left:20%;right:20%;height:2px;border-radius:2px;background:transparent}
 .dd-showcase-page .dd-showcase-categories button.active::after{background:#a47c63}
 .dd-showcase-page .dd-showcase-categories button:focus-visible{outline:2px solid #9a755e;outline-offset:2px}
-@media(max-width:700px){.dd-showcase-page .dd-showcase-categories{gap:3px!important;padding:5px 7px 6px!important;grid-template-columns:1fr 1.15fr 1.15fr 1fr 1.55fr 1fr}.dd-showcase-page .dd-showcase-categories button{min-height:53px!important;padding:3px 1px 4px!important;font-size:clamp(9px,2.55vw,11px)!important;gap:1px;border-radius:8px}.dd-showcase-page .dd-showcase-categories button img{width:30px;height:30px}.dd-showcase-page .dd-showcase-poster{height:clamp(340px,calc(100svh - 224px),726px)!important}}
+@media(max-width:700px){.dd-showcase-page .dd-showcase-categories{gap:3px!important;padding:5px 7px 6px!important;grid-template-columns:repeat(6,minmax(0,1fr))!important}.dd-showcase-page .dd-showcase-categories button{min-height:53px!important;padding:3px 1px 4px!important;font-size:clamp(9px,2.55vw,11px)!important;gap:1px;border-radius:8px}.dd-showcase-page .dd-showcase-categories button img{width:30px;height:30px}.dd-showcase-page .dd-showcase-poster{height:clamp(340px,calc(100svh - 224px),726px)!important}}
 @media(min-width:801px){.dd-showcase-page .dd-showcase-stage{--dd-card-width:min(21.12vw,299.2px,max(140px,calc((100svh - 255px) * 0.5714286)))}}
+
+/* Keep category layout independent of legacy wrapping and button focus styles. */
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-auto-flow:column!important;justify-content:stretch!important;width:min(100%,640px)!important;max-width:100%!important;gap:6px!important;box-sizing:border-box}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{width:100%!important;min-width:0!important;box-sizing:border-box;box-shadow:none!important;outline:none!important;white-space:nowrap!important}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:focus-visible{outline:2px solid #9a755e!important;outline-offset:1px}
+@media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{gap:4px!important;padding-inline:6px!important}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{height:58px!important;min-height:58px!important;font-size:clamp(8px,2.45vw,11px)!important;padding:3px 0 5px!important}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button img{width:30px;height:30px}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button span{white-space:nowrap!important;letter-spacing:-.06em}}
