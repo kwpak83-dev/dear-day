@@ -354,7 +354,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
       if (hintDismissedRef.current) return;
       hintShownRef.current = true;
       setShowHint(true);
-      hideTimer = window.setTimeout(() => setShowHint(false), 3000);
+      hideTimer = window.setTimeout(() => setShowHint(false), 7000);
     }, 300);
     return () => {
       window.clearTimeout(showTimer);
