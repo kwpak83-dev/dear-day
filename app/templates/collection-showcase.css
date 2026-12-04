@@ -705,3 +705,8 @@
 .dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:focus-visible{outline:none!important}
 .dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:focus-visible img{outline:2px solid #9a755e;outline-offset:3px}
 @media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:not(:last-child)::before{right:-2.5px}}
+
+/* Match the action area's page background and compact the category header. */
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{background:#faf9f7!important;padding-top:2px!important;padding-bottom:2px!important}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{min-height:60px!important;padding-top:2px!important;padding-bottom:4px!important;gap:1px}
+@media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{height:53px!important;min-height:53px!important;padding-top:2px!important;padding-bottom:3px!important;gap:2px}}
