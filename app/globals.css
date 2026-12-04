@@ -5389,3 +5389,17 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-hero-wording-modal .dd-hero-binding-restore{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin-left:auto;padding:6px 10px;min-height:30px;box-sizing:border-box;border:1px solid #d8cec6;border-radius:6px;background:#faf7f4;color:#5b4d43;font:inherit;font-size:12px;font-weight:600;line-height:1.4;cursor:pointer;white-space:nowrap}
 .dd-hero-wording-modal .dd-hero-binding-restore:hover{background:#eee7e0}
 .dd-hero-wording-modal .dd-hero-binding-restore:focus-visible{outline:2px solid #927d6d;outline-offset:2px}
+
+/* Collection sample preview: align fixed controls with the 390px desktop canvas. */
+@media(min-width:801px){
+  .invitation-quick-menu.invitation-quick-menu--modern.invitation-quick-menu--sales-preview{width:390px!important;max-width:calc(100% - 24px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important}
+  .shared-public-invitation .invitation-quick-menu.invitation-quick-menu--modern:not(.invitation-quick-menu--sales-preview):not(.invitation-quick-menu--desktop-live){width:540px!important;max-width:calc(100% - 24px)!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important}
+  .dd-sales-preview-close{right:calc(50% - 195px)!important}
+}
+
+
+/* First-entry quick menu guidance, matching the BGM hint. */
+.invitation-quick-menu .dd-quick-menu-hint{position:absolute;left:50%;bottom:calc(100% + 6px);display:inline-flex;align-items:center;gap:3px;width:max-content;max-width:none;height:24px;box-sizing:border-box;padding:2px 7px;border:1px solid #dcc8b8;border-radius:7px;background:rgba(255,249,244,.97);color:#806b5e;font-size:10px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 2px 7px #00000012;pointer-events:none;transform:translateX(-50%);animation:dd-quick-menu-hint-in .2s ease-out both}
+.invitation-quick-menu .dd-quick-menu-hint span{font-size:12px;line-height:1}
+@keyframes dd-quick-menu-hint-in{from{opacity:0;transform:translate(-50%,5px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){.invitation-quick-menu .dd-quick-menu-hint{animation:none}}

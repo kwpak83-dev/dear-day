@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 import LandingCoverMarquee from "./landing-cover-marquee";
 
 const CATEGORIES = [
+ ["gathering","모임·행사"],
+ ["opening","개업·오픈"],
  ["first-birthday","돌잔치"],
  ["birthday","생일"],
- ["milestone_birthday","환갑·칠순·팔순"],
- ["gathering","모임·행사"],
- ["opening","개업·오픈"]
+ ["milestone_birthday","환갑·칠순·팔순"]
 ];
 export default function LandingOccasionCarousel() {
  const [items,setItems]=useState([]);

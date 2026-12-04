@@ -8,5 +8,9 @@ export async function GET(request){
  if(featured)q=q.eq("is_featured",true);else q=q.eq("is_visible",true);
  if(category)q=q.eq("category",category);
  const {data,error}=await q;if(error)return Response.json({items:[]},{status:500});
- return Response.json({items:data||[]});
+ // Preserve database sort_order / created_at ordering within each category.
+ const categoryOrder=["wedding","gathering","opening","first-birthday","birthday","milestone_birthday"];
+ const rank=value=>{const index=categoryOrder.indexOf(value);return index<0?categoryOrder.length:index;};
+ const items=[...(data||[])].sort((a,b)=>rank(a.category)-rank(b.category));
+ return Response.json({items});
 }

@@ -72,6 +72,9 @@ function QuickMenuIcon({ kind }) {
 
 export default function InvitationQuickMenu({ invitation, slug, startsAt, previewMode = "", rsvpLabel = "참석 여부", guestbookLabel = "방명록", sheetRequest }) {
   const [visible, setVisible] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const hintShownRef = useRef(false);
+  const hintDismissedRef = useRef(false);
   const [sheet, setSheet] = useState(null);
   const [desktopLivePortal, setDesktopLivePortal] = useState(null);
   const [landingMenuPortal, setLandingMenuPortal] = useState(null);
@@ -97,6 +100,8 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
   }, [previewMode]);
 
   const openSheet = (nextSheet) => {
+    hintDismissedRef.current = true;
+    setShowHint(false);
     if ((!previewMode || previewMode === "sales-preview") && !sheetHistoryRef.current) {
       const token = `dd-invitation-sheet-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       window.history.pushState({ ...window.history.state, ddInvitationSheet: token }, "", window.location.href);
@@ -341,6 +346,23 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
     return () => observer.disconnect();
   }, [visible, isDesktopLivePreview, isSalesPreview, previewMode, menuEnabled]);
 
+  useEffect(() => {
+    if (!visible || !menuEnabled || (previewMode && !isSalesPreview) ||
+        (isSalesPreview && !desktopLivePortal) || hintShownRef.current || hintDismissedRef.current) return;
+    let hideTimer;
+    const showTimer = window.setTimeout(() => {
+      if (hintDismissedRef.current) return;
+      hintShownRef.current = true;
+      setShowHint(true);
+      hideTimer = window.setTimeout(() => setShowHint(false), 7000);
+    }, 300);
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+      setShowHint(false);
+    };
+  }, [visible, menuEnabled, previewMode, isSalesPreview, desktopLivePortal]);
+
   const goToLocation = () => {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     markerRef.current?.closest(".invitation-template")
@@ -371,12 +393,14 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
   return <>
     <span ref={markerRef} className="invitation-quick-menu-trigger" aria-hidden="true" />
     {visible && (((usesPreviewPortal && desktopLivePortal) || (previewMode === "landing-experience" && landingMenuPortal)) ? createPortal(<nav className={`invitation-quick-menu invitation-quick-menu--minimal invitation-quick-menu--pills invitation-quick-menu--modern${program.enabled ? " invitation-quick-menu--program" : ""}${isDesktopLivePreview ? " invitation-quick-menu--desktop-live" : ""}${isEditorFullPreview ? " invitation-quick-menu--editor-full" : ""}${isSalesPreview ? " invitation-quick-menu--sales-preview" : ""}`} data-program-menu={program.enabled ? "" : undefined} style={program.enabled ? { ...desktopLiveStyle, "--dd-quick-menu-count": menuCount, "--dd-program-menu-width": `${menuCount * 166 + 16}px` } : desktopLiveStyle} aria-label="초대장 빠른 메뉴">
+      {showHint && <span className="dd-quick-menu-hint" aria-hidden="true">확인과 참여 부탁드려요 <span>↓</span></span>}
       {rsvpEnabled && <button className="invitation-quick-rsvp" type="button" onClick={() => openSheet("rsvp")}><span className="dd-quick-icon-bubble"><QuickMenuIcon kind="rsvp" /></span><span className="invitation-quick-copy"><strong>{rsvpLabel}</strong></span></button>}
       
       {guestbookEnabled && <button className="invitation-quick-guestbook" type="button" onClick={() => openSheet("guestbook")}><span className="dd-quick-icon-bubble"><QuickMenuIcon kind="guestbook" /></span><span className="invitation-quick-copy"><strong>{guestbookLabel}</strong></span></button>}
 
       {program.enabled && <button className="invitation-quick-program" type="button" onClick={() => openSheet("program")} title={program.title} aria-label={program.title}><span className="dd-quick-icon-bubble"><QuickMenuIcon kind="program" /></span><span className="invitation-quick-copy"><strong>{programButtonLabel}</strong></span></button>}
     </nav>, previewMode === "landing-experience" ? landingMenuPortal : desktopLivePortal) : <nav className={`invitation-quick-menu invitation-quick-menu--minimal invitation-quick-menu--pills invitation-quick-menu--modern${program.enabled ? " invitation-quick-menu--program" : ""}${isDesktopLivePreview ? " invitation-quick-menu--desktop-live" : ""}`} data-program-menu={program.enabled ? "" : undefined} style={program.enabled ? { ...desktopLiveStyle, "--dd-quick-menu-count": menuCount, "--dd-program-menu-width": `${menuCount * 166 + 16}px` } : desktopLiveStyle} aria-label="초대장 빠른 메뉴">
+      {showHint && <span className="dd-quick-menu-hint" aria-hidden="true">확인과 참여 부탁드려요 <span>↓</span></span>}
       {rsvpEnabled && <button className="invitation-quick-rsvp" type="button" onClick={() => openSheet("rsvp")}><span className="dd-quick-icon-bubble"><QuickMenuIcon kind="rsvp" /></span><span className="invitation-quick-copy"><strong>{rsvpLabel}</strong></span></button>}
       
       {guestbookEnabled && <button className="invitation-quick-guestbook" type="button" onClick={() => openSheet("guestbook")}><span className="dd-quick-icon-bubble"><QuickMenuIcon kind="guestbook" /></span><span className="invitation-quick-copy"><strong>{guestbookLabel}</strong></span></button>}

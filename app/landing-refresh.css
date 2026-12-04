@@ -3127,10 +3127,12 @@
  .landing-v2 .dd-features .dd-feature.dd-feature-occasions .dd-feature-copy{order:1!important}
 }
 
-/* Feature 05 (instant preview): desktop demo left, description right. */
+/* Desktop features 06/07: alternate description/demo positions. */
 @media (min-width:801px){
-  .landing-v2 .dd-features .dd-feature.dd-feature-preview .dd-feature-visual{order:0!important}
-  .landing-v2 .dd-features .dd-feature.dd-feature-preview .dd-feature-copy{order:1!important}
+  .landing-v2 .dd-features .dd-feature.dd-feature-preview .dd-feature-visual{order:1!important}
+  .landing-v2 .dd-features .dd-feature.dd-feature-preview .dd-feature-copy{order:0!important}
+  .landing-v2 .dd-features .dd-feature.dd-feature-edit .dd-feature-visual{order:0!important}
+  .landing-v2 .dd-features .dd-feature.dd-feature-edit .dd-feature-copy{order:1!important}
 }
 
 /* Desktop live invitation demo: keep a phone-sized viewport, like mobile. */
