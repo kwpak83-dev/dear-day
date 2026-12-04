@@ -698,3 +698,10 @@
 .dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button.active img{background:#eeded2;box-shadow:0 0 0 4px #eeded2}
 .dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button::after{bottom:0;left:10%;right:10%;height:3px}
 @media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories{gap:4px!important;padding:5px 6px 6px!important}.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button{height:58px!important;min-height:58px!important;gap:5px;padding:3px 0 5px!important}}
+
+/* Subtle separators centered in the grid gaps; retain keyboard-only focus indication. */
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:not(:last-child)::before{content:"";position:absolute;right:-3.5px;top:50%;transform:translateY(-50%);width:1px;height:36px;background:#e6e0d8;pointer-events:none}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:focus:not(:focus-visible){outline:none!important;box-shadow:none!important}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:focus-visible{outline:none!important}
+.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:focus-visible img{outline:2px solid #9a755e;outline-offset:3px}
+@media(max-width:700px){.dd-collection-page.dd-showcase-page > nav.dd-showcase-categories > button:not(:last-child)::before{right:-2.5px}}
