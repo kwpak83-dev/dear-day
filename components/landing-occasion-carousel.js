@@ -6,8 +6,8 @@ const CATEGORIES = [
  ["gathering","모임·행사"],
  ["opening","개업·오픈"],
  ["first-birthday","돌잔치"],
- ["milestone_birthday","환갑·칠순·팔순"],
- ["birthday","생일"]
+ ["birthday","생일"],
+ ["milestone_birthday","환갑·칠순·팔순"]
 ];
 export default function LandingOccasionCarousel() {
  const [items,setItems]=useState([]);
