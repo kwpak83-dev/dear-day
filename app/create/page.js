@@ -1510,6 +1510,23 @@ export default function CreateInvitation() {
     }));
     return false;
   };
+  const validateNoticeFields = ({ dismissExitConfirm = false, closeFullPreview = false, data = latestInvitation.current } = {}) => {
+    if (noticeMatrix.state === "none" || (noticeMatrix.state !== "required" && data.notice?.enabled !== true)) return true;
+    const missing = !String(data.notice?.title || "").trim() ? "title" : !String(data.notice?.body || "").trim() ? "body" : null;
+    if (!missing) return true;
+    const message = missing === "title" ? "공지사항 제목을 입력해 주세요." : "공지사항 내용을 입력해 주세요.";
+    if (dismissExitConfirm) setExitConfirmOpen(false);
+    if (closeFullPreview && previewOpen) closePreview();
+    setSaveNotice(message);
+    showSavedToast(message, { validation: true });
+    setEditorStep(4);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const target = document.querySelector(`[data-notice-field="${missing}"]`);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      target?.focus({ preventScroll: true });
+    }));
+    return false;
+  };
   const saveDraft = async ({ showLoading = true, showSuccessToast = false, allowLocalSuccess = false, allowUploadBusy = false, dismissExitOnValidationFailure = false } = {}) => {
     if (eventReadOnly) { setSaveNotice("행사가 종료되어 초대장을 수정할 수 없어요."); return; }
     if (!eventReady) {
@@ -1518,6 +1535,7 @@ export default function CreateInvitation() {
     }
     if (galleryBusy || (!allowUploadBusy && photoBusy.current) || (showLoading && submitting)) return;
     if (!validateDraftMinimum({ dismissExitConfirm: dismissExitOnValidationFailure })) return;
+    if (!validateNoticeFields({ dismissExitConfirm: dismissExitOnValidationFailure, closeFullPreview: true })) return;
     const draftToSave = latestInvitation.current;
     const savingSnapshot = JSON.stringify(draftToSave);
     if (showSuccessToast) { window.clearTimeout(saveToastTimer.current); setSaveToastVisible(false); }
@@ -1611,20 +1629,7 @@ export default function CreateInvitation() {
   };
   const moveEditorStep = async (nextStep) => {
     if (stepSaveLock.current || submitting || galleryBusy || photoBusy.current || uploadingPhoto || !eventReady || nextStep === editorStep) return;
-    if (editorStep === 4 && nextStep !== 4 && noticeMatrix.state !== "none" && (noticeMatrix.state === "required" || invitation.notice?.enabled === true)) {
-      const missingNoticeField = !String(invitation.notice?.title || "").trim()
-        ? "title"
-        : !String(invitation.notice?.body || "").trim() ? "body" : null;
-      if (missingNoticeField) {
-        showSavedToast(missingNoticeField === "title" ? "공지사항 제목을 입력해 주세요." : "공지사항 내용을 입력해 주세요.", { validation: true });
-        window.requestAnimationFrame(() => {
-          const target = document.querySelector(`[data-notice-field="${missingNoticeField}"]`);
-          target?.scrollIntoView({ behavior: "smooth", block: "center" });
-          target?.focus({ preventScroll: true });
-        });
-        return;
-      }
-    }
+    if (editorStep === 4 && nextStep !== 4 && !validateNoticeFields()) return;
     stepSaveLock.current = true;
     setStepSaving(true);
     try {
@@ -1645,6 +1650,7 @@ export default function CreateInvitation() {
     window.location.assign(`/?login=required&returnUrl=${encodeURIComponent(returnPath)}`);
   };
   const validateForPublish = () => {
+    if (!validateNoticeFields({ closeFullPreview: true })) return false;
     if (isPastEventStart(invitation.date, invitation.time) || (invitation.date && invitation.date < todayInKorea())) {
       setFlowNotice(EVENT_DATE_WARNING);
       showSavedToast(EVENT_DATE_WARNING, { validation: true });
