@@ -2987,6 +2987,7 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .create-page .payment-error{color:#a45d61}
 
 /* Shared extended event information */
+.dd-extended-info-card .dd-extended-info-input{field-sizing:fixed;resize:none;overflow-y:auto}
 .dd-extended-event-info{min-width:0;max-width:100%;box-sizing:border-box;margin:32px auto 0;padding:30px 24px;text-align:center;white-space:pre-line;overflow-wrap:anywhere}
 .dd-template-safe-area .dd-extended-event-info{padding-inline:max(24px,var(--dd-safe-left,0px)) max(24px,var(--dd-safe-right,0px))}
 .dd-extended-event-info>img{display:block;width:min(100%,240px);max-height:180px;object-fit:contain;margin:0 auto 22px;border-radius:10px}

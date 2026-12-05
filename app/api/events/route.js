@@ -9,7 +9,7 @@ import { prepareNoticeForSave, isNoticeImagePath } from "../../../lib/invitation
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getInvitationTitle } from "../../../lib/invitation-title";
-import { getAllMissingRequiredFields } from "../../../lib/event-config";
+import { getAllMissingRequiredFields, isExtendedEventInfoEnabled } from "../../../lib/event-config";
 import { calculateRetentionDates, isEventReadOnly } from "../../../lib/invitation-retention";
 import { getTemplateAssetReferences, resolveTemplateAssetUrls, applySaleTemplateStyles } from "../../../lib/template-config";
 import { preserveCardShareMetadata } from "../../../lib/card-share-image";
@@ -239,7 +239,8 @@ export async function POST(request) {
   const { supabase, user } = auth;
 
   const body = await request.json().catch(() => null);
-  const { slug, invitation, publish = false, action = "save", templateSelectionChanged = false } = body || {};
+  const { slug, publish = false, action = "save", templateSelectionChanged = false } = body || {};
+  let invitation = body?.invitation;
   if (!slugPattern.test(slug || "") || typeof publish !== "boolean" || typeof templateSelectionChanged !== "boolean") return json({ error: "초대장 정보가 올바르지 않아요." }, 400);
 
   if (action === "suspend" || action === "restore") {
@@ -269,11 +270,6 @@ export async function POST(request) {
   if (programError) return json({ error: programError }, 400);
   const eventKind = invitation.eventKind || "wedding";
   if (!eventKinds.has(eventKind)) return json({ error: "지원하지 않는 행사 종류예요." }, 400);
-  if (publish) {
-    const eventTypeConfig = await getEventTypeConfig(supabase, eventKind);
-    const missingFields = getAllMissingRequiredFields(invitation, eventKind, eventTypeConfig);
-    if (missingFields.length) return json({ error: "발행을 위해 필요한 정보를 확인해 주세요.", missingFields }, 400);
-  }
   const hasTemplateId = Object.prototype.hasOwnProperty.call(invitation, "templateId");
   const templateId = invitation.templateId || null;
   if (templateId && !uuidPattern.test(templateId)) return json({ error: "선택한 템플릿 정보가 올바르지 않아요." }, 400);
@@ -293,6 +289,21 @@ export async function POST(request) {
   if (lookupError) return json({ error: "기존 초대장을 확인하지 못했어요." }, 500);
   const existing = matches?.[0];
   if (existing && existing.owner_id !== user.id) return json({ error: "다른 계정의 초대장은 수정할 수 없어요." }, 403);
+  if (invitation.extendedEventInfoEnabled !== undefined && typeof invitation.extendedEventInfoEnabled !== "boolean") {
+    return json({ error: "추가 정보 안내 표시 설정이 올바르지 않아요." }, 400);
+  }
+  invitation = {
+    ...invitation,
+    extendedEventInfoEnabled: isExtendedEventInfoEnabled({
+      ...invitation,
+      extendedEventInfoEnabled: invitation.extendedEventInfoEnabled ?? existing?.settings?.extendedEventInfoEnabled,
+    }),
+  };
+  if (publish) {
+    const eventTypeConfig = await getEventTypeConfig(supabase, eventKind);
+    const missingFields = getAllMissingRequiredFields(invitation, eventKind, eventTypeConfig);
+    if (missingFields.length) return json({ error: "발행을 위해 필요한 정보를 확인해 주세요.", missingFields }, 400);
+  }
   if (invitation.notice?.imagePath && !isNoticeImagePath(invitation.notice.imagePath, user.id, existing?.id)) return json({ error: "공지 이미지 경로가 올바르지 않아요." }, 400);
   // Reserved HERO photos are scoped to the saved event, never to a client-supplied ID.
   const heroSlotPhotos = invitation.heroSlotPhotos;

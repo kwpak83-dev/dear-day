@@ -1,4 +1,7 @@
+import { isExtendedEventInfoEnabled } from "../../lib/event-config";
+
 export default function ExtendedEventInfo({ invitation, eventTypeConfig }) {
+  if (!isExtendedEventInfoEnabled(invitation)) return null;
   const fields = eventTypeConfig?.fields || {};
   const details = fields.details;
   const externalLink = fields.external_link;
