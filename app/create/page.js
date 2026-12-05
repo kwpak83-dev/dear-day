@@ -1312,8 +1312,8 @@ export default function CreateInvitation() {
   const noticeMatrix = matrixField("notice", "공지사항");
   const rsvpMatrix = matrixField("rsvp", "참석 여부");
   const guestbookMatrix = matrixField("guestbook", "방명록");
-  const detailsMatrix = matrixField("details", "행사 세부안내");
-  const externalLinkMatrix = matrixField("external_link", "외부링크");
+  const detailsMatrix = matrixField("details", "안내 내용");
+  const externalLinkMatrix = matrixField("external_link", "관련 링크");
   const brandImageMatrix = matrixField("brand_image", "로고·대표이미지");
   const parentsIntroMatrix = matrixField("parents_intro", "부모 소개");
   const timelineMatrix = matrixField("timeline", "성장 기록");
@@ -1841,9 +1841,9 @@ export default function CreateInvitation() {
           </div>;
         })}</div></div>
         </div></details>}
-        {(detailsMatrix.state !== "none" || externalLinkMatrix.state !== "none" || brandImageMatrix.state !== "none") && <div className="form-section"><h2>📋 추가 행사 정보</h2>
-          {detailsMatrix.state !== "none" && <Field label={detailsMatrix.label} fieldKey="details"><textarea rows={5} maxLength={2000} value={invitation.details || ""} onChange={event => update("details", event.target.value)} /></Field>}
-          {externalLinkMatrix.state !== "none" && <Field label={externalLinkMatrix.label} fieldKey="externalLink"><input type="url" inputMode="url" placeholder="https://..." value={invitation.externalLink || ""} onChange={event => update("externalLink", event.target.value)} /></Field>}
+        {(detailsMatrix.state !== "none" || externalLinkMatrix.state !== "none" || brandImageMatrix.state !== "none") && <div className="form-section"><h2>📋 추가 정보 안내</h2>
+          {detailsMatrix.state !== "none" && <Field label={detailsMatrix.label === "행사 세부안내" ? "안내 내용" : detailsMatrix.label} fieldKey="details"><textarea rows={5} maxLength={2000} value={invitation.details || ""} onChange={event => update("details", event.target.value)} /></Field>}
+          {externalLinkMatrix.state !== "none" && <Field label={externalLinkMatrix.label === "외부링크" ? "관련 링크" : externalLinkMatrix.label} fieldKey="externalLink"><input type="url" inputMode="url" placeholder="https://..." value={invitation.externalLink || ""} onChange={event => update("externalLink", event.target.value)} /></Field>}
           {brandImageMatrix.state !== "none" && <Field label={brandImageMatrix.label} fieldKey="brandImageUrl"><div className="dd-notice-image-editor">{invitation.brandImageUrl && <div className="dd-notice-image-preview"><img src={invitation.brandImageUrl} alt={brandImageMatrix.label} /></div>}<label className="dd-notice-file-button">{invitation.brandImageUrl ? "이미지 변경" : "이미지 선택"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadBrandImage} disabled={uploadingPhoto || Boolean(submitting) || galleryBusy} /></label>{invitation.brandImageUrl && <button type="button" className="dd-notice-image-delete" onClick={() => update("brandImageUrl", "")}>이미지 삭제</button>}</div></Field>}
         </div>}
         </div>
