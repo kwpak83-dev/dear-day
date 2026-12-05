@@ -61,7 +61,7 @@ import { clearAutomaticTransport, transportSuggestionPatch, carDirections, TRANS
 import { preparePhoto, prepareHeroPhoto, prepareKakaoSharePhoto } from "../../lib/prepare-photo";
 import { normalizeNotice } from "../../lib/invitation-notice";
 import { getInvitationTitle } from "../../lib/invitation-title";
-import { EVENT_KIND_OPTIONS, getConfiguredEventConfig, getAllMissingRequiredFields } from "../../lib/event-config";
+import { EVENT_KIND_OPTIONS, getConfiguredEventConfig, getAllMissingRequiredFields, isExtendedEventInfoEnabled } from "../../lib/event-config";
 import { getEventContactRoles } from "../../lib/event-contact-roles";
 import { getEventAccountGroups } from "../../lib/event-account-groups";
 import BankSelector from "../../components/bank-selector";
@@ -1312,9 +1312,12 @@ export default function CreateInvitation() {
   const noticeMatrix = matrixField("notice", "공지사항");
   const rsvpMatrix = matrixField("rsvp", "참석 여부");
   const guestbookMatrix = matrixField("guestbook", "방명록");
-  const detailsMatrix = matrixField("details", "행사 세부안내");
-  const externalLinkMatrix = matrixField("external_link", "외부링크");
+  const detailsMatrix = matrixField("details", "안내 내용");
+  const externalLinkMatrix = matrixField("external_link", "관련 링크");
   const brandImageMatrix = matrixField("brand_image", "로고·대표이미지");
+  const extendedInfoFields = [[detailsMatrix, "details"], [externalLinkMatrix, "externalLink"], [brandImageMatrix, "brandImageUrl"]];
+  const extendedInfoEnabled = isExtendedEventInfoEnabled(invitation);
+  const extendedInfoRequired = extendedInfoFields.some(([field]) => field.state === "required");
   const parentsIntroMatrix = matrixField("parents_intro", "부모 소개");
   const timelineMatrix = matrixField("timeline", "성장 기록");
   // Preserve an existing selection even if an administrator changes its categories.
@@ -1510,6 +1513,23 @@ export default function CreateInvitation() {
     }));
     return false;
   };
+  const validateNoticeFields = ({ dismissExitConfirm = false, closeFullPreview = false, data = latestInvitation.current } = {}) => {
+    if (noticeMatrix.state === "none" || (noticeMatrix.state !== "required" && data.notice?.enabled !== true)) return true;
+    const missing = !String(data.notice?.title || "").trim() ? "title" : !String(data.notice?.body || "").trim() ? "body" : null;
+    if (!missing) return true;
+    const message = missing === "title" ? "공지사항 제목을 입력해 주세요." : "공지사항 내용을 입력해 주세요.";
+    if (dismissExitConfirm) setExitConfirmOpen(false);
+    if (closeFullPreview && previewOpen) closePreview();
+    setSaveNotice(message);
+    showSavedToast(message, { validation: true });
+    setEditorStep(4);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const target = document.querySelector(`[data-notice-field="${missing}"]`);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      target?.focus({ preventScroll: true });
+    }));
+    return false;
+  };
   const saveDraft = async ({ showLoading = true, showSuccessToast = false, allowLocalSuccess = false, allowUploadBusy = false, dismissExitOnValidationFailure = false } = {}) => {
     if (eventReadOnly) { setSaveNotice("행사가 종료되어 초대장을 수정할 수 없어요."); return; }
     if (!eventReady) {
@@ -1518,6 +1538,7 @@ export default function CreateInvitation() {
     }
     if (galleryBusy || (!allowUploadBusy && photoBusy.current) || (showLoading && submitting)) return;
     if (!validateDraftMinimum({ dismissExitConfirm: dismissExitOnValidationFailure })) return;
+    if (!validateNoticeFields({ dismissExitConfirm: dismissExitOnValidationFailure, closeFullPreview: true })) return;
     const draftToSave = latestInvitation.current;
     const savingSnapshot = JSON.stringify(draftToSave);
     if (showSuccessToast) { window.clearTimeout(saveToastTimer.current); setSaveToastVisible(false); }
@@ -1611,20 +1632,7 @@ export default function CreateInvitation() {
   };
   const moveEditorStep = async (nextStep) => {
     if (stepSaveLock.current || submitting || galleryBusy || photoBusy.current || uploadingPhoto || !eventReady || nextStep === editorStep) return;
-    if (editorStep === 4 && nextStep !== 4 && noticeMatrix.state !== "none" && (noticeMatrix.state === "required" || invitation.notice?.enabled === true)) {
-      const missingNoticeField = !String(invitation.notice?.title || "").trim()
-        ? "title"
-        : !String(invitation.notice?.body || "").trim() ? "body" : null;
-      if (missingNoticeField) {
-        showSavedToast(missingNoticeField === "title" ? "공지사항 제목을 입력해 주세요." : "공지사항 내용을 입력해 주세요.", { validation: true });
-        window.requestAnimationFrame(() => {
-          const target = document.querySelector(`[data-notice-field="${missingNoticeField}"]`);
-          target?.scrollIntoView({ behavior: "smooth", block: "center" });
-          target?.focus({ preventScroll: true });
-        });
-        return;
-      }
-    }
+    if (editorStep === 4 && nextStep !== 4 && !validateNoticeFields()) return;
     stepSaveLock.current = true;
     setStepSaving(true);
     try {
@@ -1645,6 +1653,7 @@ export default function CreateInvitation() {
     window.location.assign(`/?login=required&returnUrl=${encodeURIComponent(returnPath)}`);
   };
   const validateForPublish = () => {
+    if (!validateNoticeFields({ closeFullPreview: true })) return false;
     if (isPastEventStart(invitation.date, invitation.time) || (invitation.date && invitation.date < todayInKorea())) {
       setFlowNotice(EVENT_DATE_WARNING);
       showSavedToast(EVENT_DATE_WARNING, { validation: true });
@@ -1678,13 +1687,19 @@ export default function CreateInvitation() {
     const fields = eventConfig.sections.flatMap((section) => section.rows.flat());
     const firstMissing = missingFields[0];
     const missingField = fields.find((field) => field.label === firstMissing);
-    const targetKey = missingField?.requiredKeys?.find((key) => !String(invitation[key] ?? "").trim()) || missingField?.key;
+    const missingExtendedField = extendedInfoFields.find(([field, key]) =>
+      field.state === "required" && field.label === firstMissing && (!extendedInfoEnabled || !String(invitation[key] || "").trim()));
+    const targetKey = missingExtendedField?.[1] || missingField?.requiredKeys?.find((key) => !String(invitation[key] ?? "").trim()) || missingField?.key;
 
     if (firstMissing === "템플릿") {
       setEditorStep(1);
     } else {
       if (previewOpen) closePreview();
       if (firstMissing === galleryMatrix.label) setEditorStep(2);
+      else if (missingExtendedField) {
+        setEditorStep(4);
+        if (!extendedInfoEnabled) update("extendedEventInfoEnabled", true);
+      }
       else if (firstMissing === noticeMatrix.label) setEditorStep(4);
       else setEditorStep(0);
       // The required fields live inside collapsed accordions. Open their ancestors
@@ -1835,11 +1850,6 @@ export default function CreateInvitation() {
           </div>;
         })}</div></div>
         </div></details>}
-        {(detailsMatrix.state !== "none" || externalLinkMatrix.state !== "none" || brandImageMatrix.state !== "none") && <div className="form-section"><h2>📋 추가 행사 정보</h2>
-          {detailsMatrix.state !== "none" && <Field label={detailsMatrix.label} fieldKey="details"><textarea rows={5} maxLength={2000} value={invitation.details || ""} onChange={event => update("details", event.target.value)} /></Field>}
-          {externalLinkMatrix.state !== "none" && <Field label={externalLinkMatrix.label} fieldKey="externalLink"><input type="url" inputMode="url" placeholder="https://..." value={invitation.externalLink || ""} onChange={event => update("externalLink", event.target.value)} /></Field>}
-          {brandImageMatrix.state !== "none" && <Field label={brandImageMatrix.label} fieldKey="brandImageUrl"><div className="dd-notice-image-editor">{invitation.brandImageUrl && <div className="dd-notice-image-preview"><img src={invitation.brandImageUrl} alt={brandImageMatrix.label} /></div>}<label className="dd-notice-file-button">{invitation.brandImageUrl ? "이미지 변경" : "이미지 선택"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadBrandImage} disabled={uploadingPhoto || Boolean(submitting) || galleryBusy} /></label>{invitation.brandImageUrl && <button type="button" className="dd-notice-image-delete" onClick={() => update("brandImageUrl", "")}>이미지 삭제</button>}</div></Field>}
-        </div>}
         </div>
         <div >
         <details className="dd-custom-accordion"><summary><span><strong>✨ 인트로 화면</strong><small>초대장을 열 때 잠깐 나타나는 레터링을 꾸며요.</small></span><span className="dd-accordion-chevron" aria-hidden="true">⌄</span></summary><div className="dd-accordion-body"><div className="form-section dd-user-intro-editor">
@@ -1931,6 +1941,21 @@ export default function CreateInvitation() {
         </div>
         <div className="dd-share-settings" >
           <div className="dd-share-card dd-program-share-card"><div className="dd-share-card-heading"><div><h2>📋 식순·일정 관리</h2><p>행사 순서와 시간을 입력해요.</p>{invitation.program?.enabled === true && <p style={{marginTop:6,fontSize:11,lineHeight:1.5,color:"#72849A",wordBreak:"keep-all"}}>일반적인 예식 순서가 기본으로 설정돼 있어요. 원하는 순서에 맞게 항목을 추가·삭제하거나 내용을 수정해 보세요.</p>}</div><label className="dd-share-switch"><input type="checkbox" checked={invitation.program?.enabled === true} onChange={event => updateProgram(toggleProgram(invitation.program, event.target.checked, invitation.eventKind))} aria-label="식순·일정 사용" /><span className="dd-share-switch-track" aria-hidden="true" /></label></div>{invitation.program?.enabled === true && <ProgramEditor value={invitation.program} eventKind={invitation.eventKind} onChange={updateProgram} />}</div>
+          {extendedInfoFields.some(([field]) => field.state !== "none") && <div className="dd-share-card dd-extended-info-card">
+            <div className="dd-share-card-heading">
+              <div><h2>📋 추가 정보 안내</h2><p>추가 안내 내용 및 관련 링크를 설정해요.</p>
+                {extendedInfoRequired && <p>필수 항목이 있어 발행하려면 추가 정보 안내를 켜고 입력해야 해요.</p>}
+              </div>
+              <label className="dd-share-switch"><input type="checkbox" checked={extendedInfoEnabled}
+                disabled={extendedInfoRequired && extendedInfoEnabled}
+                onChange={event => update("extendedEventInfoEnabled", event.target.checked)} aria-label="추가 정보 안내 사용" /><span className="dd-share-switch-track" /></label>
+            </div>
+            {extendedInfoEnabled && <div className="form-section">
+              {detailsMatrix.state !== "none" && <Field label={detailsMatrix.label === "행사 세부안내" ? "안내 내용" : detailsMatrix.label} fieldKey="details"><textarea className="dd-extended-info-input" rows={5} maxLength={2000} value={invitation.details || ""} onChange={event => update("details", event.target.value)} /></Field>}
+              {externalLinkMatrix.state !== "none" && <Field label={externalLinkMatrix.label === "외부링크" ? "관련 링크" : externalLinkMatrix.label} fieldKey="externalLink"><input type="url" inputMode="url" placeholder="https://..." value={invitation.externalLink || ""} onChange={event => update("externalLink", event.target.value)} /></Field>}
+              {brandImageMatrix.state !== "none" && <Field label={brandImageMatrix.label} fieldKey="brandImageUrl"><div className="dd-notice-image-editor">{invitation.brandImageUrl && <div className="dd-notice-image-preview"><img src={invitation.brandImageUrl} alt={brandImageMatrix.label} /></div>}<label className="dd-notice-file-button">{invitation.brandImageUrl ? "이미지 변경" : "이미지 선택"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadBrandImage} disabled={uploadingPhoto || Boolean(submitting) || galleryBusy} /></label>{invitation.brandImageUrl && <button type="button" className="dd-notice-image-delete" onClick={() => update("brandImageUrl", "")}>이미지 삭제</button>}</div></Field>}
+            </div>}
+          </div>}
           {noticeMatrix.state !== "none" && <div className="dd-share-card"><div className="dd-share-card-heading"><div><h2>📢 {noticeMatrix.label}</h2><p>초대장 접속 시 중요한 안내를 보여줘요.</p></div><label className="dd-share-switch"><input type="checkbox" checked={noticeMatrix.state === "required" || invitation.notice?.enabled === true} disabled={noticeMatrix.state === "required"} onChange={event => updateNotice("enabled", event.target.checked)} aria-label={noticeMatrix.label + " 사용"} /><span className="dd-share-switch-track" aria-hidden="true" /></label></div>
             {(noticeMatrix.state === "required" || invitation.notice?.enabled === true) && <>
               <div className="form-section"><Field label="📝 공지 제목"><input data-notice-field="title" maxLength={80} placeholder="하객 안내사항" value={invitation.notice?.title || ""} onChange={event => updateNotice("title", event.target.value)} /></Field><Field label="공지 내용"><textarea data-notice-field="body" rows={5} maxLength={3000} placeholder="셔틀버스 및 주차 안내 등을 입력하세요." value={invitation.notice?.body || ""} onChange={event => updateNotice("body", event.target.value)} /></Field><Field label="이미지 1장 (선택)"><div className="dd-notice-image-editor">{invitation.notice?.imagePath ? <p className="dd-notice-image-state">현재 이미지가 첨부되어 있습니다.</p> : <p className="dd-notice-image-state">첨부된 이미지가 없습니다.</p>}{noticePreviewUrl && <div className="dd-notice-image-preview"><img src={noticePreviewUrl} alt="새 공지 이미지 미리보기" /><small>새로 선택한 이미지 미리보기</small></div>}<label className="dd-notice-file-button dd-notice-file-button--compact"><span className="dd-notice-file-button-icon" aria-hidden="true">▧</span><span>{invitation.notice?.imagePath ? "이미지 변경" : "이미지 선택"}</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={!eventSlug || noticeUploadBusy} onChange={uploadNoticePhoto} /></label>{invitation.notice?.imagePath && <button type="button" className="dd-notice-image-delete" onClick={() => { updateNotice("imagePath", ""); setNoticePreviewUrl(""); setNoticeUploadMessage("첨부 이미지를 삭제했어요. 수정사항 반영을 눌러 주세요."); }}>첨부 이미지 삭제</button>}</div></Field>{!eventSlug && <p>이미지를 올리려면 초대장을 먼저 임시저장해 주세요.</p>}{noticeUploadMessage && <p role="status">{noticeUploadMessage}</p>}</div>
