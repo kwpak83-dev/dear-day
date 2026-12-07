@@ -3493,7 +3493,7 @@
 .landing-v2 .dd-features .dd-feature-office .dd-office-demo-viewport{flex:1 1 0;min-height:0;max-height:100%;overflow:hidden}
 .landing-v2 .dd-features .dd-feature-office .dd-office-demo-poster{height:auto;max-height:none;flex:none}
 @media(max-width:800px){
- .landing-v2 .dd-features .dd-feature-office .dd-feature-visual{height:480px;max-height:480px;min-height:0!important;padding:8px}
+ .landing-v2 .dd-features .dd-feature-office .dd-feature-visual{height:600px;max-height:600px;min-height:0!important;padding:8px}
 }
 
 
