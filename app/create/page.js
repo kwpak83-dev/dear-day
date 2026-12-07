@@ -2,6 +2,7 @@
 import TimelineClipartSelect from "../../components/invitation/timeline-clipart-select";
 import { normalizeTimelineClipart } from "../../lib/timeline-clipart";
 import MobileInputController from "../../components/mobile-input-controller";
+const HeroCoverEditHint = () => <p style={{display:"flex",alignItems:"flex-start",gap:8,margin:"4px 0 12px",padding:"12px 14px",borderRadius:10,background:"#f4efe9",color:"#756457",fontSize:13,lineHeight:1.65}}><span aria-hidden="true" style={{flexShrink:0}}>ⓘ</span><span>아래 <strong>「초대장 표지 완성하기」</strong>에서 글자 크기, 줄바꿈, 글꼴, 색상, 위치 등을 자유롭게 조정할 수 있습니다.</span></p>;
 const EVENT_DATE_WARNING = "행사 날짜와 시간이 이미 지났어요. 미래 날짜와 시간으로 변경한 후 발행해 주세요.";
 const todayInKorea = () => {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
@@ -27,7 +28,7 @@ import { getInvitationPresentation } from "../../components/invitation/presentat
 import HeroIntro from "../../components/invitation/hero-intro";
 import { matchesCompletedTemplate, findLegacyCompletedTemplate, completedTemplateCardImages, resolveTemplateThumbnail } from "../../lib/completed-template-identity";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { heroEditorPreviewDimensions } from "../../lib/invitation-preview-layout.mjs";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import InvitationRenderer, { TEMPLATE_IDS } from "../../components/invitation/invitation-renderer";
@@ -1821,7 +1822,14 @@ export default function CreateInvitation() {
           })}
         </div>}
         {section.id === "basic" && invitation.eventKind === "wedding" && <HeroEnglishNameFields creator roles={heroEnglishRoles(selectedHero?.config?.textLayers, activeHeroLayerOverrides(invitation))} value={invitation.heroEnglishNames} onChange={(role,field,text)=>setInvitation(current=>({...current,heroEnglishNames:editHeroEnglishName(current.heroEnglishNames,role,field,text)}))} />}
-        {section.rows.map((row, rowIndex) => invitation.eventKind === "wedding" && section.id === "basic" && rowIndex < 3 ? null : row.length > 1 ? <div className="field-grid" key={rowIndex}>{row.map(renderConfigField)}</div> : row.map(renderConfigField))}</div></div></details>)}
+        {section.rows.map((row, rowIndex) => {
+          const isWeddingBasic = invitation.eventKind === "wedding" && section.id === "basic";
+          if (isWeddingBasic && rowIndex < 3) return null;
+          const lastLinkedRow = section.rows.reduce((last, fields, index) => fields.some(field => gatheringHeroFields.has(field.key)) ? index : last, -1);
+          const showHint = selectedHero && section.id === "basic" && invitation.eventKind === "gathering" && rowIndex === lastLinkedRow;
+          return <Fragment key={rowIndex}>{row.length > 1 ? <div className="field-grid">{row.map(renderConfigField)}</div> : row.map(renderConfigField)}{showHint && <HeroCoverEditHint />}</Fragment>;
+        })}
+        {selectedHero && section.id === "basic" && invitation.eventKind !== "gathering" && <HeroCoverEditHint />}</div></div></details>)}
         <div >
         {accountConfig.enabled && <details ref={accountDisclosureRef} className="dd-custom-accordion"><summary><span><strong>💝 {accountConfig.sectionLabel}</strong><small>은행 및 계좌 정보를 입력해요.</small></span><span className="dd-accordion-chevron" aria-hidden="true">⌄</span></summary><div className="dd-accordion-body">
         <div className="form-section"><h2>{accountConfig.sectionLabel} <small>선택</small></h2>{accountConfig.groups.map((group) => {
