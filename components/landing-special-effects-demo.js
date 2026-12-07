@@ -115,7 +115,7 @@ export default function LandingSpecialEffectsDemo(){
    {TABS.map(([id,label])=><button key={id} type="button" className={tab===id?"is-active":""} aria-pressed={tab===id} onClick={()=>{dismissHint();setTab(id);if(id==="intro")setIntroReplay(value=>value+1);if(id==="cover")setCoverReplay(value=>value+1)}}>{label}</button>)}
   </div>
   </div>
-  <div ref={introStageRef} className={`dd-landing-effects-stage dd-landing-effects-stage--${tab}`} aria-live="polite">
+  <div ref={introStageRef} className={`dd-landing-effects-stage dd-landing-effects-stage--${tab}`} style={tab==="cover"?{"--dd-landing-cover-ratio":(heroConfig?.hero?.aspectRatio||"9:16").replace(":"," / ")}:undefined} aria-live="polite">
    {tab==="intro" ? intro && introFontReady ? <div className="dd-landing-effects-intro-real" style={{backgroundColor:intro.backgroundColor}}>
     <link rel="stylesheet" href={HERO_FONT_STYLESHEET}/>
     <div className="dd-landing-effects-intro-canvas" style={{position:"relative",width:390,height:210,flex:"none",transform:`scale(${Math.min(1,introStageWidth/390)})`,transformOrigin:"center center"}}>
