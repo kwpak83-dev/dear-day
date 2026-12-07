@@ -3363,11 +3363,9 @@
 
 /* Desktop feature 03: give the 9:16 movie poster cover its full vertical space.
    Keep intro/effect preview sizes and mobile layout unchanged. */
-@media (min-width:801px){
- .landing-v2 .dd-feature-effects .dd-landing-effects-stage--cover{
-  height:auto;
-  aspect-ratio:9 / 16;
- }
+.landing-v2 .dd-feature-effects .dd-landing-effects-stage--cover{
+ height:auto;
+ aspect-ratio:var(--dd-landing-cover-ratio, 9 / 16);
 }
 
 
