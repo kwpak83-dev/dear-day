@@ -21,6 +21,70 @@ import "./landing-refresh.css";
 
 const steps = [["01", "▧", "템플릿 선택", "마음에 드는 디자인을 골라주세요."], ["02", "✎", "내용 입력", "날짜, 장소, 사진 등 간단히 입력하세요."], ["03", "➤", "완성하고 공유", "카카오톡, 링크로 바로 공유하세요."]];
 
+// Disable this temporary homepage announcement when the service officially opens.
+const LAUNCH_NOTICE_ENABLED = true;
+const LAUNCH_NOTICE_KEY = "dearday-launch-notice-hidden-kst-v1";
+const launchNoticeDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+function LaunchNotice({ blocked }) {
+  const dialogRef = useRef(null);
+  const [hidden, setHidden] = useState(false);
+  const [hideToday, setHideToday] = useState(false);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!LAUNCH_NOTICE_ENABLED || blocked || hidden || !dialog) return;
+    try { if (localStorage.getItem(LAUNCH_NOTICE_KEY) === launchNoticeDay()) return; } catch {}
+    if (!dialog.open) dialog.showModal();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      if (dialog.open) dialog.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [blocked, hidden]);
+  const dismiss = () => {
+    if (hideToday) {
+      try { localStorage.setItem(LAUNCH_NOTICE_KEY, launchNoticeDay()); } catch {}
+    }
+    setHidden(true);
+  };
+  return (
+    <dialog ref={dialogRef} className="dd-launch-notice" aria-labelledby="dd-launch-notice-title"
+      onCancel={(event) => { event.preventDefault(); dismiss(); }}>
+      <style>{`
+        .dd-launch-notice { position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(400px, calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 32px); overflow:auto; border:0; border-radius:16px; padding:26px 20px 18px; background:#fff; color:#252525; box-shadow:0 18px 70px #0002; text-align:center; font-family:inherit; }
+        .dd-launch-notice[open] { animation:dd-launch-enter .24s ease-out both; }
+        .dd-launch-notice::backdrop { background:rgba(25,22,20,.42); }
+        @keyframes dd-launch-enter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+        .dd-launch-notice .dd-launch-x { position:absolute; top:10px; right:12px; width:32px; height:32px; border:0; background:transparent; color:#777; font-size:24px; cursor:pointer; }
+        .dd-launch-notice .dd-launch-logo { display:block; width:164px; height:auto; margin:5px auto 8px; }
+        .dd-launch-notice .dd-launch-kicker { color:#928071; font-size:10px; letter-spacing:2px; margin:0 0 20px; }
+        .dd-launch-notice h2 { font-size:23px; line-height:1.45; font-weight:700; letter-spacing:-.7px; margin:0 0 22px; color:#252525; }
+        .dd-launch-notice .dd-launch-copy { font-size:clamp(11px, 3.4vw, 14px); line-height:1.8; letter-spacing:-.35px; color:#666; margin:0 0 15px; word-break:keep-all; }
+        .dd-launch-notice .dd-launch-last { color:#928071; margin-bottom:24px; }
+        .dd-launch-notice .dd-launch-primary { width:100%; border:0; border-radius:8px; padding:13px 8px; background:#857568; color:white; font-size:14px; font-weight:600; cursor:pointer; }
+        .dd-launch-notice .dd-launch-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid #eee; margin-top:16px; padding-top:13px; font-size:12px; color:#777; }
+        .dd-launch-notice .dd-launch-footer label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+        .dd-launch-notice input { accent-color:#857568; width:15px; height:15px; margin:0; }
+        .dd-launch-notice .dd-launch-footer button { border:0; background:transparent; color:#666; padding:5px; cursor:pointer; font-size:12px; }
+        @media(prefers-reduced-motion:reduce) { .dd-launch-notice[open] { animation:none; } }
+      `}</style>
+      <button type="button" className="dd-launch-x" aria-label="닫기" onClick={dismiss}>×</button>
+      <img className="dd-launch-logo" src="/dearday-logo-black.png" alt="DearDay" width="1920" height="800" />
+      <p className="dd-launch-kicker">COMING SOON</p>
+      <h2 id="dd-launch-notice-title">2027년 1월 초<br />디어데이 정식 오픈</h2>
+      <p className="dd-launch-copy">현재 디어데이는 정식 오픈을 앞두고<br />알파테스트를 진행하고 있습니다.</p>
+      <p className="dd-launch-copy">더욱 다양하고 특별한 초대장을 위해<br />새로운 템플릿 디자인도 추가 제작 중입니다.</p>
+      <p className="dd-launch-copy dd-launch-last">많은 관심과 기대 부탁드립니다.</p>
+      <button type="button" className="dd-launch-primary" onClick={dismiss}>디어데이 둘러보기</button>
+      <div className="dd-launch-footer">
+        <label><input type="checkbox" checked={hideToday} onChange={(event) => setHideToday(event.target.checked)} />오늘 하루 보지 않기</label>
+        <button type="button" onClick={dismiss}>닫기</button>
+      </div>
+    </dialog>
+  );
+}
+
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [landingProgramStyle, setLandingProgramStyle] = useState("editorial");
@@ -330,6 +394,7 @@ export default function Home() {
     <LandingInvitationExperience />
     {showLandingTop && !menuOpen && <button className="dd-landing-top-button" type="button" aria-label="랜딩페이지 맨 위로 이동" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}><span aria-hidden="true">↑</span><small>TOP</small></button>}
     <div id="story" className="dd-detail-end-anchor" aria-hidden="true" />
+    <LaunchNotice blocked={authOpen || !authReady} />
     {notice && <p className="landing-notice" role="status">{notice}</p>}
     {authOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="간편 로그인"><div className="login-modal"><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="닫기">×</button><p className="section-kicker">WELCOME TO DEAR DAY</p><h2>3분 만에 시작하는<br /><em>우리의 청첩장</em></h2><p>간편 로그인 후 언제든 수정할 수 있어요.</p><button className="social-login naver" disabled={Boolean(authLoading)} onClick={chooseLogin}>N <span>{authLoading === "naver" ? "네이버로 연결 중..." : "네이버로 계속하기"}</span></button>{authMessage && <p role="status">{authMessage}</p>}<small>네이버 로그인 후 디어데이 약관 동의 절차가 진행됩니다.</small></div></div>}
   </main>;
