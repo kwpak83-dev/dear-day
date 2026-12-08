@@ -406,13 +406,11 @@ export default function CreateInvitation() {
     const measure = () => {
       if (!phone.offsetWidth || !phone.offsetHeight) return;
       const panelStyle = getComputedStyle(panel);
-      const layoutStyle = getComputedStyle(layout);
       const pixels = value => parseFloat(value) || 0;
-      // Use the normal-flow top for a stable scale as the panel becomes sticky.
-      const flowTop = layout.getBoundingClientRect().top + window.scrollY
-        + pixels(layoutStyle.borderTopWidth) + pixels(layoutStyle.paddingTop) + pixels(panelStyle.marginTop);
-      const panelTop = Math.max(flowTop, pixels(panelStyle.top));
-      const bottomInset = Math.max(16, pixels(panelStyle.paddingBottom) + pixels(panelStyle.borderBottomWidth));
+      // Fit the visible panel, rather than reserving its initial document offset.
+      // Once sticky, its viewport top (and therefore the scale) stays constant.
+      const panelTop = Math.max(panel.getBoundingClientRect().top, pixels(panelStyle.top));
+      const bottomInset = 16;
       const availableWidth = panel.clientWidth - pixels(panelStyle.paddingLeft) - pixels(panelStyle.paddingRight);
       const availableHeight = document.documentElement.clientHeight - panelTop - phone.offsetTop - bottomInset;
       const scale = livePreviewPhoneScale(phone.offsetWidth, phone.offsetHeight, availableWidth, availableHeight);
@@ -422,11 +420,13 @@ export default function CreateInvitation() {
     };
     measure();
     window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, { passive: true });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(layout);
     observer?.observe(phone);
     return () => {
       window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure);
       observer?.disconnect();
       panel.style.removeProperty("--dd-live-phone-transform");
       panel.style.removeProperty("--dd-live-phone-reduction");
