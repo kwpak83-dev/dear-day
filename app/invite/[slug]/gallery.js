@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import GalleryZoomImage from "./gallery-zoom-image";
+
 const SWIPE_THRESHOLD = 50;
 
-export default function Gallery({ photos, idPrefix = "public-gallery", title = "우리의 순간들" }) {
+export default function Gallery({ photos, idPrefix = "public-gallery", title = "우리의 순간들", allowZoom = false }) {
   const [active, setActive] = useState(null);
   const [current, setCurrent] = useState(0);
   const titleId = `${idPrefix}-title`;
@@ -83,9 +85,10 @@ export default function Gallery({ photos, idPrefix = "public-gallery", title = "
     }}>
       {open && <div className="gallery-viewer">
         <div className="gallery-viewer-bar"><span aria-live="polite">{active + 1} / {photos.length}</span><button type="button" aria-label="사진 전체보기 닫기" onClick={close} style={{ position: "absolute", top: "max(12px, env(safe-area-inset-top))", right: "12px", zIndex: 10, display: "grid", placeItems: "center", width: "36px", height: "36px", border: "none", background: "transparent", padding: 0, color: "#fff", fontSize: "24px", lineHeight: 1, cursor: "pointer" }}>×</button></div>
-        <div className="gallery-viewer-image" onTouchStart={event => beginSwipe(event, "lightbox")} onTouchEnd={finishSwipe} onTouchCancel={() => { swipeStart.current = null; }}>
+        {allowZoom ? <GalleryZoomImage key={photos[active].id} src={photos[active].url}
+          alt={`초대장의 소중한 순간 ${active + 1}`} onSwipe={delta => step(delta, true)} /> : <div className="gallery-viewer-image" onTouchStart={event => beginSwipe(event, "lightbox")} onTouchEnd={finishSwipe} onTouchCancel={() => { swipeStart.current = null; }}>
           <img key={photos[active].id} src={photos[active].url} alt={`초대장의 소중한 순간 ${active + 1}`} decoding="async" draggable={false} />
-        </div>
+        </div>}
       </div>}
     </dialog>
   </section>;
