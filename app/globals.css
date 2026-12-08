@@ -959,14 +959,19 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
 
 @media(prefers-reduced-motion:reduce){.invitation-quick-menu{animation:none}}
 
+.preview-phone > .invitation-quick-menu--desktop-live{position:absolute;bottom:var(--dd-live-quick-menu-bottom,8px);z-index:80}
 @media(min-width:901px){
- .preview-phone > .invitation-quick-menu--desktop-live{position:absolute;bottom:8px;z-index:80}
  .admin-draft-preview-device > .invitation-quick-menu--desktop-live{position:sticky;left:auto;right:auto;bottom:8px;margin:-76px auto 8px;transform:none;z-index:80;animation:none}
 }
 
 .admin-draft-full-preview-device > .invitation-quick-menu--desktop-live{position:sticky;left:auto;right:auto;bottom:8px;margin:-76px auto 8px;transform:none;z-index:80;animation:none}
 
-.full-preview-document > .invitation-quick-menu--editor-full{z-index:80}
+.full-preview-overlay > .invitation-quick-menu--editor-full{
+  position:absolute;bottom:max(8px,env(safe-area-inset-bottom));z-index:80;
+}
+.full-preview-overlay > .invitation-quick-menu--editor-full.invitation-quick-menu--modern{
+  width:min(516px,calc(100% - 24px))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+}
 
 .invitation-quick-menu--sales-preview{bottom:max(82px,calc(70px + env(safe-area-inset-bottom)));z-index:80}
 .dd-section-hidden-rsvp .invitation-quick-rsvp,.dd-section-hidden-location .invitation-quick-location,.dd-section-hidden-guestbook .invitation-quick-guestbook{display:none}
@@ -976,6 +981,7 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
 .invitation-bottom-sheet-handle{display:block;width:38px;height:4px;margin:9px auto 3px;border-radius:99px;background:#d8c8c0}
 .invitation-bottom-sheet>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 18px 11px;border-bottom:1px solid #eaded7}
 .invitation-bottom-sheet>header h2{margin:0;font:400 20px/1.4 Georgia,"Batang",serif}.invitation-bottom-sheet>header button{border:0;background:transparent;color:#80695f;padding:2px 5px;font-size:26px;line-height:1;cursor:pointer}
+.invitation-bottom-sheet-layer--live-phone > .invitation-bottom-sheet{max-height:100%}
 .invitation-bottom-sheet-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom)}
 .invitation-bottom-sheet-content>.public-rsvp,.invitation-bottom-sheet-content>.guestbook-section{margin:0;border:0;background:#fffaf7}
 /* Modal forms are not scroll-reveal sections: never hide their contents. */
@@ -1313,7 +1319,11 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
    account-copy labels and quick-menu text into the old 286px mock phone. */
 @media (min-width:761px){
   .create-layout{grid-template-columns:minmax(0,1fr) 480px;gap:40px}
-  .preview-panel{height:744px;padding:30px 34px}
+  .create-page .preview-panel{height:calc(744px - var(--dd-live-phone-reduction,0px));padding:30px 34px}
+  .create-page .preview-panel > .preview-phone{
+    transform:var(--dd-live-phone-transform,none);transform-origin:top center;
+    margin-bottom:calc(0px - var(--dd-live-phone-reduction,0px));
+  }
   .preview-phone{width:406px;height:650px;margin-top:20px;box-sizing:border-box}
   .preview-phone > .preview-content{width:390px;max-width:100%;box-sizing:border-box}
   .preview-content{height:595px}
