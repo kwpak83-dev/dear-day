@@ -29,7 +29,7 @@ import HeroIntro from "../../components/invitation/hero-intro";
 import { matchesCompletedTemplate, findLegacyCompletedTemplate, completedTemplateCardImages, resolveTemplateThumbnail } from "../../lib/completed-template-identity";
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { heroEditorPreviewDimensions } from "../../lib/invitation-preview-layout.mjs";
+import { heroEditorPreviewDimensions, livePreviewPhoneScale } from "../../lib/invitation-preview-layout.mjs";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import InvitationRenderer, { TEMPLATE_IDS } from "../../components/invitation/invitation-renderer";
 import TemplateScreenEffect from "../../components/invitation/template-screen-effect";
@@ -393,6 +393,42 @@ export default function CreateInvitation() {
   const mapMarker = useRef(null);
   const lastMappedAddress = useRef("");
   const livePreviewRef = useRef(null);
+  const livePreviewPanelRef = useRef(null);
+  useLayoutEffect(() => {
+    const panel = livePreviewPanelRef.current;
+    const phone = livePreviewRef.current?.parentElement;
+    const layout = panel?.parentElement;
+    if (!panel || !phone || !layout) return;
+
+    const measure = () => {
+      if (!phone.offsetWidth || !phone.offsetHeight) return;
+      const panelStyle = getComputedStyle(panel);
+      const layoutStyle = getComputedStyle(layout);
+      const pixels = value => parseFloat(value) || 0;
+      // Use the normal-flow top for a stable scale as the panel becomes sticky.
+      const flowTop = layout.getBoundingClientRect().top + window.scrollY
+        + pixels(layoutStyle.borderTopWidth) + pixels(layoutStyle.paddingTop) + pixels(panelStyle.marginTop);
+      const panelTop = Math.max(flowTop, pixels(panelStyle.top));
+      const bottomInset = Math.max(16, pixels(panelStyle.paddingBottom) + pixels(panelStyle.borderBottomWidth));
+      const availableWidth = panel.clientWidth - pixels(panelStyle.paddingLeft) - pixels(panelStyle.paddingRight);
+      const availableHeight = document.documentElement.clientHeight - panelTop - phone.offsetTop - bottomInset;
+      const scale = livePreviewPhoneScale(phone.offsetWidth, phone.offsetHeight, availableWidth, availableHeight);
+      if (scale === null) return;
+      panel.style.setProperty("--dd-live-phone-transform", scale < 1 ? "scale(" + scale + ")" : "none");
+      panel.style.setProperty("--dd-live-phone-reduction", phone.offsetHeight * (1 - scale) + "px");
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(layout);
+    observer?.observe(phone);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+      panel.style.removeProperty("--dd-live-phone-transform");
+      panel.style.removeProperty("--dd-live-phone-reduction");
+    };
+  }, []);
   const templateSelectionChanged = useRef(false);
   const templatePreviewRequest = useRef(0);
 
@@ -1982,7 +2018,7 @@ export default function CreateInvitation() {
         {saveNotice && <p role="status" className={`dd-editor-save-notice ${["발행된 초대장을 불러왔어요.", "임시저장을 불러왔어요.", "결제완료 초대장을 불러왔어요.", "이 기기 임시 저장 완료", "결제완료 상태로 저장했어요.", "발행된 초대장을 저장했어요."].includes(saveNotice) ? "is-success" : /실패|못했|못했어요|찾지 못|오류/.test(saveNotice) ? "is-error" : ""}`}>{["발행된 초대장을 불러왔어요.", "임시저장을 불러왔어요.", "결제완료 초대장을 불러왔어요.", "이 기기 임시 저장 완료", "결제완료 상태로 저장했어요.", "발행된 초대장을 저장했어요."].includes(saveNotice) && <span aria-hidden="true">✓ </span>}{saveNotice}</p>}{loginRequired && <button type="button" className="save-button" onClick={continueAfterLogin}>로그인하고 계속하기</button>}
         <button type="button" className="dd-editor-bottom-save" onClick={() => saveDraft({ showSuccessToast: true })} disabled={!eventReady || Boolean(submitting) || uploadingPhoto || galleryBusy}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg>{eventStatus === "published" ? "수정사항 반영" : "저장하기"}</button>
       </section>
-      <aside className="preview-panel"><div className="preview-label"><span>LIVE PREVIEW · 390px</span><i /> <b>390px 기기 기준 · 입력 즉시 반영</b></div><div className="preview-phone"><div className="preview-notch" /><div ref={livePreviewRef} className={`preview-content full-invitation-renderer dd-bgm-public-style${noticeMatrix.state !== "none" && (noticeMatrix.state === "required" || invitation.notice?.enabled) && invitation.notice?.title && invitation.notice?.body && !liveNoticeDismissed ? " dd-editor-intro-waits-for-notice" : ""}`}>{previewReady ? <>{noticeMatrix.state !== "none" && <InvitationNotice notice={noticeMatrix.state === "required" ? { ...invitation.notice, enabled: true } : invitation.notice} slug="editor-live-preview" imageUrl={noticePreviewUrl || null} preview onClose={() => setLiveNoticeDismissed(true)} />}<InvitationRenderer invitation={previewInvitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} templateId={invitation.templateId} templateConfig={composedTemplateRender.config} templateAssets={composedTemplateRender.assets} userBgmUrl={invitation.bgmMode === "upload" ? (invitation.userBgmUploadUrl || null) : (selectedBgmTrack?.url || null)} placeActions={previewPlaceActions()}><><ParentsIntro invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><GrowthTimeline invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><ExtendedEventInfo invitation={invitation} eventTypeConfig={eventTypeConfig} />{galleryMatrix.state !== "none" && <Gallery photos={galleryPhotos} idPrefix="live-preview-gallery" title={galleryMatrix.label} />}{transportMatrix.state !== "none" && <TransportGuide invitation={invitation} title={transportMatrix.label} required={transportMatrix.state === "required"} />}<AccountCopy invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><OptionalInvitationSections invitation={invitation} eventTypeConfig={eventTypeConfig} previewMode="desktop-live" /><ShareActions className="public-share-copy" path={eventSlug ? `/invite/${eventSlug}` : "#preview"} title={getInvitationTitle(invitation, invitation.eventKind)} previewOnly={eventStatus !== "published" || !eventSlug} /><DearDayBrandFooter /></></InvitationRenderer></> : previewLoading}</div></div></aside>
+      <aside className="preview-panel" ref={livePreviewPanelRef}><div className="preview-label"><span>LIVE PREVIEW · 390px</span><i /> <b>390px 기기 기준 · 입력 즉시 반영</b></div><div className="preview-phone"><div className="preview-notch" /><div ref={livePreviewRef} className={`preview-content full-invitation-renderer dd-bgm-public-style${noticeMatrix.state !== "none" && (noticeMatrix.state === "required" || invitation.notice?.enabled) && invitation.notice?.title && invitation.notice?.body && !liveNoticeDismissed ? " dd-editor-intro-waits-for-notice" : ""}`}>{previewReady ? <>{noticeMatrix.state !== "none" && <InvitationNotice notice={noticeMatrix.state === "required" ? { ...invitation.notice, enabled: true } : invitation.notice} slug="editor-live-preview" imageUrl={noticePreviewUrl || null} preview onClose={() => setLiveNoticeDismissed(true)} />}<InvitationRenderer invitation={previewInvitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} templateId={invitation.templateId} templateConfig={composedTemplateRender.config} templateAssets={composedTemplateRender.assets} userBgmUrl={invitation.bgmMode === "upload" ? (invitation.userBgmUploadUrl || null) : (selectedBgmTrack?.url || null)} placeActions={previewPlaceActions()}><><ParentsIntro invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><GrowthTimeline invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><ExtendedEventInfo invitation={invitation} eventTypeConfig={eventTypeConfig} />{galleryMatrix.state !== "none" && <Gallery photos={galleryPhotos} idPrefix="live-preview-gallery" title={galleryMatrix.label} />}{transportMatrix.state !== "none" && <TransportGuide invitation={invitation} title={transportMatrix.label} required={transportMatrix.state === "required"} />}<AccountCopy invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} /><OptionalInvitationSections invitation={invitation} eventTypeConfig={eventTypeConfig} previewMode="desktop-live" /><ShareActions className="public-share-copy" path={eventSlug ? `/invite/${eventSlug}` : "#preview"} title={getInvitationTitle(invitation, invitation.eventKind)} previewOnly={eventStatus !== "published" || !eventSlug} /><DearDayBrandFooter /></></InvitationRenderer></> : previewLoading}</div></div></aside>
     </div>
     {!previewOpen && <button type="button" className="dd-preview-float" onClick={() => { setFlowNotice(""); setFullNoticeDismissed(false); setPreviewOpen(true); }}>미리보기</button>}
     {previewOpen && <div className="full-preview-overlay" role="dialog" aria-modal="true" aria-label={eventStatus === "draft" ? "초대장 전체 미리보기" : "초대장 최종 미리보기"} onKeyDown={(event) => { if (event.key === "Escape") closePreview(); }}>

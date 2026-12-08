@@ -30,7 +30,7 @@ export function LazyInvitationForm({ kind, ...props }) {
   return <p role="status">불러오는 중이에요.</p>;
 }
 
-function BottomSheet({ title, onClose, children, portalTarget = null, preview = false, layerStyle, className = "" }) {
+function BottomSheet({ title, onClose, children, portalTarget = null, preview = false, phonePreview = false, layerStyle, className = "" }) {
   useEffect(() => {
     // Preview sheets are visually constrained to the preview viewport, so they
     // must not lock the surrounding admin/editor page. Published invitations
@@ -45,7 +45,7 @@ function BottomSheet({ title, onClose, children, portalTarget = null, preview = 
     };
   }, [onClose, preview]);
 
-  const sheet = <div className={`invitation-bottom-sheet-layer${preview ? " invitation-bottom-sheet-layer--preview" : ""}`} style={layerStyle}>
+  const sheet = <div className={`invitation-bottom-sheet-layer${preview ? " invitation-bottom-sheet-layer--preview" : ""}${phonePreview ? " invitation-bottom-sheet-layer--live-phone" : ""}`} style={layerStyle}>
     <button className="invitation-bottom-sheet-backdrop" type="button" aria-label="닫기" onClick={onClose} />
     <section className={`invitation-bottom-sheet${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={title}>
       <i className="invitation-bottom-sheet-handle" aria-hidden="true" />
@@ -393,13 +393,13 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
 
       {program.enabled && <button className="invitation-quick-program" type="button" onClick={() => openSheet("program")} title={program.title} aria-label={program.title}><span className="dd-quick-icon-bubble"><QuickMenuIcon kind="program" /></span><span className="invitation-quick-copy"><strong>{programButtonLabel}</strong></span></button>}
     </nav>)}
-    {sheet === "program" && program.enabled && <BottomSheet title={program.title} className={`invitation-bottom-sheet--program${program.style === "editorial" ? " invitation-bottom-sheet--program-editorial" : ""}`} onClose={closeSheet} portalTarget={usesPreviewPortal ? (isDesktopLivePreview ? previewSheetPortal : desktopLivePortal) : (typeof document !== "undefined" ? document.body : null)} preview={usesPreviewPortal} layerStyle={{ ...desktopLiveStyle, ...(isDesktopLivePreview ? previewSheetStyle : {}) }}>
+    {sheet === "program" && program.enabled && <BottomSheet title={program.title} className={`invitation-bottom-sheet--program${program.style === "editorial" ? " invitation-bottom-sheet--program-editorial" : ""}`} onClose={closeSheet} portalTarget={usesPreviewPortal ? (isDesktopLivePreview ? previewSheetPortal : desktopLivePortal) : (typeof document !== "undefined" ? document.body : null)} preview={usesPreviewPortal} phonePreview={previewMode === "desktop-live"} layerStyle={{ ...desktopLiveStyle, ...(isDesktopLivePreview ? previewSheetStyle : {}) }}>
       <InvitationProgram program={invitation.program} eventKind={invitation.eventKind} />
     </BottomSheet>}
-    {sheet === "rsvp" && rsvpEnabled && <BottomSheet title={rsvpLabel} className="invitation-bottom-sheet--stationery" onClose={closeSheet} portalTarget={usesPreviewPortal ? (isDesktopLivePreview ? previewSheetPortal : desktopLivePortal) : (typeof document !== "undefined" ? document.body : null)} preview={usesPreviewPortal} layerStyle={isDesktopLivePreview ? previewSheetStyle : undefined}>
+    {sheet === "rsvp" && rsvpEnabled && <BottomSheet title={rsvpLabel} className="invitation-bottom-sheet--stationery" onClose={closeSheet} portalTarget={usesPreviewPortal ? (isDesktopLivePreview ? previewSheetPortal : desktopLivePortal) : (typeof document !== "undefined" ? document.body : null)} preview={usesPreviewPortal} phonePreview={previewMode === "desktop-live"} layerStyle={isDesktopLivePreview ? previewSheetStyle : undefined}>
       <LazyInvitationForm key="rsvp" kind="rsvp" slug={slug} startsAt={startsAt} preview={Boolean(previewMode)} title={rsvpLabel} wedding={invitation.eventKind === "wedding"} mealEnabled={invitation.rsvpOptions?.mealEnabled === true} busEnabled={invitation.rsvpOptions?.shuttleBusEnabled === true} />
     </BottomSheet>}
-    {sheet === "guestbook" && guestbookEnabled && <BottomSheet title={guestbookLabel} className="invitation-bottom-sheet--stationery" onClose={closeSheet} portalTarget={usesPreviewPortal ? (isDesktopLivePreview ? previewSheetPortal : desktopLivePortal) : (typeof document !== "undefined" ? document.body : null)} preview={usesPreviewPortal} layerStyle={isDesktopLivePreview ? previewSheetStyle : undefined}>
+    {sheet === "guestbook" && guestbookEnabled && <BottomSheet title={guestbookLabel} className="invitation-bottom-sheet--stationery" onClose={closeSheet} portalTarget={usesPreviewPortal ? (isDesktopLivePreview ? previewSheetPortal : desktopLivePortal) : (typeof document !== "undefined" ? document.body : null)} preview={usesPreviewPortal} phonePreview={previewMode === "desktop-live"} layerStyle={isDesktopLivePreview ? previewSheetStyle : undefined}>
       <LazyInvitationForm key="guestbook" kind="guestbook" slug={slug} startsAt={startsAt} preview={Boolean(previewMode)} title={guestbookLabel} />
     </BottomSheet>}
   </>;

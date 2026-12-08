@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { heroEditorPreviewDimensions } from "../lib/invitation-preview-layout.mjs";
+import { heroEditorPreviewDimensions, livePreviewPhoneScale } from "../lib/invitation-preview-layout.mjs";
 
 test("inline HERO sizing uses the available width and preserves the entire tall HERO", () => {
   const dimensions = heroEditorPreviewDimensions(582, 693);
@@ -29,4 +29,11 @@ test("the desktop wording preview can use the full 390px canvas when space allow
   assert.equal(heroEditorPreviewDimensions(365.5, 354, 680, 390).width, 365.5);
   assert.equal(heroEditorPreviewDimensions(420, 693, 580.375, 390).height, 580.375);
   assert.equal(heroEditorPreviewDimensions(0, 693, 580.375, 390), null);
+});
+
+test("the desktop phone scales uniformly by its tighter viewport constraint", () => {
+  assert.equal(livePreviewPhoneScale(406, 647, 420, 359), 359 / 647);
+  assert.equal(livePreviewPhoneScale(406, 647, 270, 600), 270 / 406);
+  assert.equal(livePreviewPhoneScale(406, 647, 800, 900), 1);
+  assert.equal(livePreviewPhoneScale(406, 647, 0, 900), null);
 });
