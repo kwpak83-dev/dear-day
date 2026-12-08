@@ -1637,6 +1637,8 @@ export default function CreateInvitation() {
     }
     const onBack = () => {
       if (skipExitWarning.current || previewOpenRef.current) return;
+      // Returning from a nested live-preview overlay to the editor guard is not an editor exit.
+      if (window.history.state?.deardayOverlay === marker) return;
       if (window.history.state?.deardayOverlay !== marker) {
         window.history.pushState({ ...(window.history.state || {}), deardayOverlay: marker }, "", window.location.href);
       }
