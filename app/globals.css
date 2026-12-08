@@ -959,14 +959,19 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
 
 @media(prefers-reduced-motion:reduce){.invitation-quick-menu{animation:none}}
 
+.preview-phone > .invitation-quick-menu--desktop-live{position:absolute;bottom:var(--dd-live-quick-menu-bottom,8px);z-index:80}
 @media(min-width:901px){
- .preview-phone > .invitation-quick-menu--desktop-live{position:absolute;bottom:8px;z-index:80}
  .admin-draft-preview-device > .invitation-quick-menu--desktop-live{position:sticky;left:auto;right:auto;bottom:8px;margin:-76px auto 8px;transform:none;z-index:80;animation:none}
 }
 
 .admin-draft-full-preview-device > .invitation-quick-menu--desktop-live{position:sticky;left:auto;right:auto;bottom:8px;margin:-76px auto 8px;transform:none;z-index:80;animation:none}
 
-.full-preview-document > .invitation-quick-menu--editor-full{z-index:80}
+.full-preview-overlay > .invitation-quick-menu--editor-full{
+  position:absolute;bottom:max(8px,env(safe-area-inset-bottom));z-index:80;
+}
+.full-preview-overlay > .invitation-quick-menu--editor-full.invitation-quick-menu--modern{
+  width:min(516px,calc(100% - 24px))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+}
 
 .invitation-quick-menu--sales-preview{bottom:max(82px,calc(70px + env(safe-area-inset-bottom)));z-index:80}
 .dd-section-hidden-rsvp .invitation-quick-rsvp,.dd-section-hidden-location .invitation-quick-location,.dd-section-hidden-guestbook .invitation-quick-guestbook{display:none}

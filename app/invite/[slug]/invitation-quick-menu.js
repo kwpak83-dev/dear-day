@@ -82,8 +82,6 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
   const [previewSheetPortal, setPreviewSheetPortal] = useState(null);
   const [previewSheetStyle, setPreviewSheetStyle] = useState(undefined);
   const markerRef = useRef(null);
-  const desktopLiveStartedAtTopRef = useRef(false);
-  const desktopLiveScrolledRef = useRef(false);
   const sheetHistoryRef = useRef(null);
 
   // A published invitation uses one history entry for its open bottom sheet.
@@ -135,6 +133,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
   }, [previewMode, sheetRequest, program.enabled, rsvpEnabled, guestbookEnabled]);
   const hasLocation = Boolean(invitation.venue || invitation.venueAddress || invitation.address);
   const isEditorFullPreview = previewMode === "editor-full";
+  const isUserEditorPreview = previewMode === "desktop-live" || isEditorFullPreview;
   const isSalesPreview = previewMode === "sales-preview";
   const isDesktopLivePreview = previewMode === "desktop-live" || previewMode === "admin-live" || previewMode === "admin-full" || isEditorFullPreview;
   const usesPreviewPortal = isDesktopLivePreview || isSalesPreview;
@@ -156,7 +155,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
       ? markerRef.current?.closest(".admin-draft-preview-scroll, .admin-draft-full-preview") || null
       : markerRef.current?.closest(isEditorFullPreview ? ".full-preview-scroll" : ".preview-content") || null;
     if (isSalesPreview) setDesktopLivePortal(document.body);
-    else if (isDesktopLivePreview) setDesktopLivePortal(phone);
+    else if (isDesktopLivePreview) setDesktopLivePortal(isEditorFullPreview ? markerRef.current?.closest(".full-preview-overlay") : phone);
     {
       const computed = getComputedStyle(templateRoot);
       setDesktopLiveStyle({
@@ -193,19 +192,22 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
     }
     if (!isDesktopLivePreview || !scroller) return;
 
-    // The editor re-renders the invitation while fields/templates change. Always
-    // restart the desktop LIVE PREVIEW quick-menu journey from the top.
-    scroller.scrollTop = 0;
-    desktopLiveScrolledRef.current = false;
-    setVisible(previewMode === "admin-live" || previewMode === "admin-full");
+    if (previewMode === "admin-live" || previewMode === "admin-full") {
+      scroller.scrollTop = 0;
+      setVisible(true);
+    }
 
     const positionPreviewSheet = () => {
+      if (previewMode === "desktop-live" && phone) {
+        const inset = Math.max(0, phone.clientHeight - scroller.offsetTop - scroller.offsetHeight);
+        phone.style.setProperty("--dd-live-quick-menu-bottom", `${inset + 8}px`);
+      }
       const viewportRect = scroller.getBoundingClientRect();
       const phoneRect = phone?.getBoundingClientRect() || viewportRect;
       const left = Math.max(viewportRect.left, phoneRect.left);
       const right = Math.min(viewportRect.right, phoneRect.right);
-      const top = Math.max(viewportRect.top, phoneRect.top);
-      const bottom = Math.min(viewportRect.bottom, phoneRect.bottom);
+      const top = isEditorFullPreview ? viewportRect.top : Math.max(viewportRect.top, phoneRect.top);
+      const bottom = isEditorFullPreview ? viewportRect.bottom : Math.min(viewportRect.bottom, phoneRect.bottom);
       setPreviewSheetStyle({ position: "fixed", inset: "auto", left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) });
     };
     setPreviewSheetPortal(document.body);
@@ -224,6 +226,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
       window.removeEventListener("scroll", positionPreviewSheet);
       window.removeEventListener("resize", positionPreviewSheet);
       resizeObserver.disconnect();
+      if (previewMode === "desktop-live") phone?.style.removeProperty("--dd-live-quick-menu-bottom");
     };
   }, [isDesktopLivePreview, isEditorFullPreview, isSalesPreview, previewMode, invitation.templateId, menuEnabled]);
 
@@ -296,23 +299,6 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
       : markerRef.current?.closest(".preview-content, .full-preview-scroll, .admin-template-editor-preview, .admin-draft-full-preview") || null;
     const trigger = menuRoot?.querySelector(".classic-information, .romantic-information, .modern-information, .public-accounts");
 
-    if (isDesktopLivePreview && scrollRoot && !desktopLiveStartedAtTopRef.current) {
-      scrollRoot.scrollTop = 0;
-      desktopLiveStartedAtTopRef.current = true;
-    }
-
-    if (isDesktopLivePreview && scrollRoot) {
-      const onScroll = () => {
-        if (desktopLiveScrolledRef.current) return;
-        const maxScroll = Math.max(1, scrollRoot.scrollHeight - scrollRoot.clientHeight);
-        if (scrollRoot.scrollTop < maxScroll * 0.32) return;
-        desktopLiveScrolledRef.current = true;
-        setVisible(true);
-      };
-      scrollRoot.addEventListener("scroll", onScroll, { passive: true });
-      return () => scrollRoot.removeEventListener("scroll", onScroll);
-    }
-
     if (!trigger) {
       setVisible(true);
       return;
@@ -330,7 +316,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
       return false;
     };
 
-    if (scrollRoot) {
+    if (scrollRoot && !isUserEditorPreview) {
       const onScroll = () => { revealFromGeometry(); };
       scrollRoot.addEventListener("scroll", onScroll, { passive: true });
       return () => scrollRoot.removeEventListener("scroll", onScroll);
@@ -341,10 +327,10 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
         setVisible(true);
         observer.disconnect();
       }
-    }, { threshold: 0.1 });
+    }, { root: isUserEditorPreview ? scrollRoot : null, threshold: 0.1 });
     observer.observe(trigger);
     return () => observer.disconnect();
-  }, [visible, isDesktopLivePreview, isSalesPreview, previewMode, menuEnabled]);
+  }, [visible, isUserEditorPreview, previewMode, menuEnabled, invitation.templateId]);
 
   useEffect(() => {
     if (!visible || !menuEnabled || (previewMode && !isSalesPreview) ||
