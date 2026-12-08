@@ -412,7 +412,10 @@ export default function CreateInvitation() {
       const panelTop = Math.max(panel.getBoundingClientRect().top, pixels(panelStyle.top));
       const bottomInset = 16;
       const availableWidth = panel.clientWidth - pixels(panelStyle.paddingLeft) - pixels(panelStyle.paddingRight);
-      const availableHeight = document.documentElement.clientHeight - panelTop - phone.offsetTop - bottomInset;
+      // offsetTop may be relative to an ancestor outside the sticky panel.
+      // The phone uses top-center transform origin, so its visual top is unscaled.
+      const phoneTopInset = phone.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      const availableHeight = document.documentElement.clientHeight - panelTop - phoneTopInset - bottomInset;
       const scale = livePreviewPhoneScale(phone.offsetWidth, phone.offsetHeight, availableWidth, availableHeight);
       if (scale === null) return;
       panel.style.setProperty("--dd-live-phone-transform", scale < 1 ? "scale(" + scale + ")" : "none");
