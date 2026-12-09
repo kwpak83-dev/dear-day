@@ -9,5 +9,5 @@ export const metadata = {
 };
 
 export default function Page() {
-  return <><TemplateCollectionPage /><BusinessFooter /></>;
+  return <><TemplateCollectionPage /><BusinessFooter fromCollection /></>;
 }

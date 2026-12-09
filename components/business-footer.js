@@ -1,10 +1,10 @@
 import { BUSINESS_INFO as b } from "../lib/business-info";
 
-export default function BusinessFooter() {
+export default function BusinessFooter({ fromCollection = false }) {
   return <footer aria-label="디어데이 사업자 정보" style={{ background: "#f8f7f5", color: "#665d55", borderTop: "1px solid #e6e0da", padding: "28px 20px", fontSize: 13, lineHeight: 1.8, overflowWrap: "anywhere", textAlign: "left" }}>
     <div style={{ maxWidth: 1100, margin: "0 auto" }}>
       <nav aria-label="서비스 정책 및 문의" style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", marginBottom: 14 }}>
-        <a href="/terms">이용약관</a><a href="/privacy" style={{ fontWeight: 700 }}>개인정보처리방침</a><a href="/my-inquiries">문의하기</a>
+        <a href={fromCollection ? "/terms?from=templates" : "/terms"}>이용약관</a><a href={fromCollection ? "/privacy?from=templates" : "/privacy"} style={{ fontWeight: 700 }}>개인정보처리방침</a><a href="/my-inquiries">문의하기</a>
       </nav>
       <div>상호: {b.name} | 대표자: {b.representative}</div>
       <div>사업자등록번호: {b.registrationNumber}</div>

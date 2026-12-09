@@ -91,9 +91,9 @@ const PRIVACY = [
 
 export function LegalContent({ type }) {
   const sections = type === "terms" ? TERMS : PRIVACY;
-  return <div style={{ lineHeight: 1.85, color: "#533d34", overflowWrap: "anywhere" }}>
+  return <div style={{ lineHeight: 1.85, color: "#533d34", overflowWrap: "break-word", wordBreak: "keep-all", fontFamily: "system-ui, sans-serif", fontSize: 16 }}>
     
-    {sections.map(([heading, content]) => <section key={heading} style={{ marginTop: 22 }}><h2>{heading}</h2><p>{content}</p></section>)}
+    {sections.map(([heading, content]) => <section key={heading} style={{ marginTop: 22 }}><h2 style={{ fontFamily: "inherit", fontSize: 20, lineHeight: 1.45, fontWeight: 700, margin: "0 0 10px", wordBreak: "keep-all" }}>{heading}</h2><p style={{ fontFamily: "inherit", fontSize: 16, lineHeight: 1.8, margin: 0 }}>{content}</p></section>)}
     
   </div>;
 }
