@@ -1,4 +1,5 @@
 import TemplateCollectionPage from "./collection-client";
+import BusinessFooter from "../../components/business-footer";
 import { PUBLIC_ORIGIN } from "../../lib/public-origin";
 
 export const metadata = {
@@ -8,5 +9,5 @@ export const metadata = {
 };
 
 export default function Page() {
-  return <TemplateCollectionPage />;
+  return <><TemplateCollectionPage /><BusinessFooter fromCollection /></>;
 }

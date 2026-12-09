@@ -1,7 +1,9 @@
+import { BUSINESS_INFO as b } from "../lib/business-info";
+
 const TERMS = [
   [
     "제1조 목적 및 적용",
-    "본 약관은 DearDay 모바일 초대장 제작·발행 서비스의 이용 조건과 회원 및 운영자의 권리·의무를 정합니다. 정식 출시 전 실제 사업자 정보와 관련 법령에 따른 고지사항을 확인하여 보완합니다."
+    `본 약관은 ${b.name}이 운영하는 DearDay 모바일 초대장 제작·발행 서비스의 이용 조건과 회원 및 운영자의 권리·의무를 정합니다.`
   ],
   [
     "제2조 서비스 및 회원가입",
@@ -41,7 +43,7 @@ const TERMS = [
   ],
   [
     "제11조 운영자 정보 및 문의",
-    "[출시 전 확인 필요] 운영자 상호, 대표자, 사업자등록번호, 통신판매업 신고정보(해당 시), 주소, 고객센터 연락처 및 문의 접수 경로를 실제 사업자 정보로 기재합니다."
+    `운영자: ${b.name}, 대표자: ${b.representative}, 사업자등록번호: ${b.registrationNumber}, 사업장 소재지: ${b.publicAddress}, 이메일: ${b.email}. 서비스 내 문의하기 또는 이메일로 문의할 수 있습니다.${b.phone ? ` 고객센터: ${b.phone}.` : ""}${b.mailOrderNumber ? ` 통신판매업 신고번호: ${b.mailOrderNumber}.` : ""}`
   ]
 ];
 const PRIVACY = [
@@ -79,19 +81,19 @@ const PRIVACY = [
   ],
   [
     "9. 정보주체의 권리",
-    "정보주체는 관련 법령에 따라 자신의 개인정보 열람·정정·삭제·처리정지 및 동의 철회 등을 요청할 수 있습니다. 회원은 회원탈퇴를 신청할 수 있고, RSVP 작성자는 제공된 수정 링크를 이용할 수 있습니다. 법령상 보존 의무가 있는 기록은 즉시 삭제 대상에서 제외될 수 있습니다. [출시 전 확인 필요] 권리행사 접수 창구와 처리 절차를 기재합니다."
+    "정보주체는 관련 법령에 따라 자신의 개인정보 열람·정정·삭제·처리정지 및 동의 철회 등을 요청할 수 있습니다. 회원은 회원탈퇴를 신청할 수 있고, RSVP 작성자는 제공된 수정 링크를 이용할 수 있습니다. 법령상 보존 의무가 있는 기록은 즉시 삭제 대상에서 제외될 수 있습니다. 권리행사는 서비스 내 문의하기 또는 아래 이메일을 통해 접수할 수 있습니다. 구체적인 처리 절차는 출시 전 확정합니다."
   ],
   [
     "10. 개인정보 보호책임자 및 고지",
-    "[출시 전 확인 필요] 개인정보처리자 명칭, 개인정보 보호책임자 또는 담당 부서, 연락처, 고충처리 창구, 처리방침 시행일과 변경 공지 방식을 실제 운영정보로 기재합니다."
+    `개인정보처리자: ${b.name}. 개인정보 관련 문의 및 고충 접수: ${b.email} 또는 서비스 내 문의하기. 개인정보 보호책임자, 전화번호, 처리방침 시행일과 변경 공지 방식은 정식 출시 전 확정하여 고지합니다.`
   ]
 ];
 
 export function LegalContent({ type }) {
   const sections = type === "terms" ? TERMS : PRIVACY;
-  return <div style={{ lineHeight: 1.85, color: "#533d34", overflowWrap: "anywhere" }}>
+  return <div style={{ lineHeight: 1.85, color: "#533d34", overflowWrap: "break-word", wordBreak: "keep-all", fontFamily: "system-ui, sans-serif", fontSize: 16 }}>
     
-    {sections.map(([heading, content]) => <section key={heading} style={{ marginTop: 22 }}><h2>{heading}</h2><p>{content}</p></section>)}
+    {sections.map(([heading, content]) => <section key={heading} style={{ marginTop: 22 }}><h2 style={{ fontFamily: "inherit", fontSize: 20, lineHeight: 1.45, fontWeight: 700, margin: "0 0 10px", wordBreak: "keep-all" }}>{heading}</h2><p style={{ fontFamily: "inherit", fontSize: 16, lineHeight: 1.8, margin: 0 }}>{content}</p></section>)}
     
   </div>;
 }
