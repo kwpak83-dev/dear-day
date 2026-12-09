@@ -1,4 +1,5 @@
 import Home from "./home-client";
+import { BUSINESS_INFO } from "../lib/business-info";
 import { PUBLIC_ORIGIN } from "../lib/public-origin";
 
 const title = "디어데이 | 감성 모바일청첩장 & 초대장";
@@ -25,6 +26,7 @@ const structuredData = {
       "@type": "Organization",
       "@id": PUBLIC_ORIGIN + "/#organization",
       name: "디어데이",
+      legalName: BUSINESS_INFO.name,
       alternateName: "DearDay",
       url: PUBLIC_ORIGIN,
       logo: PUBLIC_ORIGIN + "/dearday-logo-black.png",
