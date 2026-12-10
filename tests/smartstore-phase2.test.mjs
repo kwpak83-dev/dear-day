@@ -102,6 +102,35 @@ test("delivery-free completed return uses provider completion time and zero rema
   }
 });
 
+test("a confirmed return withdrawal permits unlocking before purchase confirmation", () => {
+  const order={product_order_id:"200",order_id:"100",channel_id:"300",paid_at:"2026-12-10T23:18:52+09:00",
+    snapshot:{originId:"400",sellerCode:"FIXTURE",quantity:1,paidAmount:1000}};
+  const returned={claimStatus:"RETURN_REJECT"};
+  const row={order:{orderId:"100"},productOrder:{
+    productOrderId:"200",productId:"300",originalProductId:"400",sellerProductCode:"FIXTURE",
+    productOrderStatus:"DELIVERED",claimType:"RETURN",claimStatus:"RETURN_REJECT",expectedDeliveryMethod:"NOTHING",
+    quantity:1,initialQuantity:1,remainQuantity:1,totalPaymentAmount:1000,initialPaymentAmount:1000,remainPaymentAmount:1000,
+  },currentClaim:{return:returned},return:returned};
+  const checkedAt="2026-12-10T23:37:27+09:00";
+  const evidence={initialQuantity:1,initialAmount:1000,state:"unchanged"};
+  assert.deepEqual(refundEvidence(row,order,checkedAt),evidence);
+  assert.deepEqual(refundEvidence({...row,currentClaim:undefined},order,checkedAt),evidence);
+  for (const fields of [{remainQuantity:0},{remainPaymentAmount:500},{claimStatus:"RETURN_REQUEST"},{productOrderStatus:"RETURNED"}]) {
+    assert.equal(refundEvidence({...row,productOrder:{...row.productOrder,...fields}},order,checkedAt).state,"review");
+  }
+  for (const fields of [
+    {return:{claimStatus:"RETURN_REQUEST"}},
+    {currentClaim:{return:{...returned,refundStandbyStatus:"환불처리완료"}}},
+    {currentClaim:{return:{...returned,refundAmount:1000}}},
+    {currentClaim:{return:returned,cancel:{claimStatus:"CANCEL_REQUEST"}}},
+    {exchange:{claimStatus:"EXCHANGE_REQUEST"}},
+    {quantityClaims:[{claimStatus:"RETURN_REQUEST"}]},
+    {completedClaims:[{claimType:"RETURN",claimStatus:"RETURN_DONE"}]},
+  ]) {
+    assert.equal(refundEvidence({...row,...fields},order,checkedAt).state,"review");
+  }
+});
+
 test("purchase decision dates and verified return withdrawals preserve the historical grant block", () => {
   const products=new Map([["300",{channel_id:"300",origin_id:"400",seller_code:"FIXTURE",credits_per_unit:1}]]);
   const row={order:{orderId:"100",paymentDate:"2026-12-10T17:17:08+09:00"},productOrder:{
@@ -473,7 +502,10 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     const firstLock = await lockOf("301");
     assert.equal(await sql(refundCall("301","unlock","'"+firstLock+"'",{...full,state:"pending"})),"refund_unlock_blocked");
     assert.equal(await sql(refundCall("301","settle","'"+firstLock+"'",{...full,state:"review"})),"refund_review");
+    const grantState=()=>sql("select jsonb_build_array(g.quantity,g.remaining,g.expires_at,(select count(*) from credit_ledger l where l.grant_id=g.id)) from credit_grants g join smartstore_orders o on o.grant_id=g.id where o.product_order_id='301'");
+    const beforeUnlock=await grantState();
     assert.equal(await sql(refundCall("301","unlock","'"+firstLock+"'",{...full,state:"unchanged"})),"refund_unlocked");
+    assert.equal(await grantState(),beforeUnlock);
     assert.equal(await sql(refundCall("301","lock")),"refund_locked");
     const finalLock = await lockOf("301");
     assert.notEqual(finalLock,firstLock);
