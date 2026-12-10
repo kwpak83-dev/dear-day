@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSafeAuthReturnPath } from "../../../../../lib/auth-return-url";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../../../../../lib/consent";
+import { recordNaverRecipient } from "../../../../../lib/smartstore/recipient";
 
 const NAVER_TOKEN_URL = "https://nid.naver.com/oauth2.0/token";
 const NAVER_PROFILE_URL = "https://openapi.naver.com/v1/nid/me";
@@ -99,6 +100,15 @@ export async function GET(request) {
     user_metadata: { ...linkData.user.user_metadata, ...metadata, ...(linkData.user.user_metadata?.mobile_manually_updated ? { mobile: linkData.user.user_metadata.mobile, mobile_manually_updated: true } : {}) },
   });
   if (updateError) return failure(request, "profile-sync");
+
+  if (process.env.SMARTSTORE_IDENTITY_ENABLED === "true" &&
+      (process.env.DEARDAY_SMARTSTORE_TEST_USER_IDS || "").split(",").map(id => id.trim()).includes(linkData.user.id)) {
+    try {
+      await recordNaverRecipient(supabase, linkData.user.id, naverProfile);
+    } catch {
+      console.warn("[naver] SmartStore recipient identity unavailable");
+    }
+  }
 
   // Record consent only after the provider confirms both required service terms.
   // If verification or persistence fails, the existing consent gate remains in place.

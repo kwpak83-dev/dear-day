@@ -41,7 +41,7 @@ export default function CreditAdmin(){
    await load(selected);setMessage(action==="grant"?"이용권이 지급되었습니다.":"이용권이 회수되었습니다.");
   }catch(e){setMessage(e.message);}finally{setBusy(false);}
  }
- const available=grants.reduce((sum,g)=>sum+(new Date(g.expires_at).getTime()>Date.now()?g.remaining:0),0);
+ const available=grants.reduce((sum,g)=>sum+(!g.refund_lock_id&&new Date(g.expires_at).getTime()>Date.now()?g.remaining:0),0);
  return <main style={{maxWidth:1000,margin:"28px auto",padding:"0 16px 60px",color:"#26375b"}}>
   <div style={{fontSize:11,letterSpacing:2,color:"#284c9a",fontWeight:700}}>ADMIN · CREDITS</div>
   <h1 style={{fontFamily:"serif",fontSize:"clamp(30px,5vw,46px)",margin:"10px 0"}}>이용권 관리</h1>
@@ -79,8 +79,8 @@ export default function CreditAdmin(){
    <section style={section}>
     <h2 style={{fontSize:20,margin:"0 0 16px"}}>지급 묶음 및 잔액</h2>
     {grants.length===0?<p>지급 내역이 없습니다.</p>:grants.map(g=><div key={g.id} style={{padding:"12px 0",borderBottom:"1px solid #e1e5ed",display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
-     <div><strong>{g.remaining}/{g.quantity}개</strong> · 만료 {fmt(g.expires_at)}<div style={{fontSize:12,color:"#68748a"}}>{g.reason}</div></div>
-     <button type="button" style={{...button,background:"#fff",color:"#263e80",border:"1px solid #cbd2df"}} disabled={busy||g.remaining<1} onClick={()=>act("revoke",g.id,1)}>1개 회수</button>
+     <div><strong>{g.remaining}/{g.quantity}개</strong> · 만료 {fmt(g.expires_at)}<div style={{fontSize:12,color:"#68748a"}}>{g.reason}{g.refund_lock_id && " · 환불 처리 중"}</div></div>
+     <button type="button" style={{...button,background:"#fff",color:"#263e80",border:"1px solid #cbd2df"}} disabled={busy||g.remaining<1||Boolean(g.refund_lock_id)} onClick={()=>act("revoke",g.id,1)}>1개 회수</button>
     </div>)}
    </section>
    <section style={section}>

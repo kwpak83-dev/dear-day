@@ -16,6 +16,7 @@ const isPastEventStart = (date, time) => {
 };
 
 import { isEventReadOnly } from "../../lib/invitation-retention";
+import { openSmartstorePurchase } from "../../lib/smartstore-config";
 import CreditBalance from "../../components/credit-balance";
 import { HERO_FONTS } from "../../lib/hero-fonts";
 import { heroPhotoSaturationValue, updateHeroPhotoChoice } from "../../lib/hero-photo-saturation";
@@ -1610,6 +1611,14 @@ export default function CreateInvitation() {
       if (showLoading) setSubmitting("");
     }
   };
+  const purchaseSaving = useRef(false);
+  const purchaseFromEditor = async () => {
+    if (purchaseSaving.current) return;
+    purchaseSaving.current = true;
+    try {
+      await openSmartstorePurchase({ save: () => saveDraft({ showSuccessToast: true }), kind: invitation.eventKind });
+    } finally { purchaseSaving.current = false; }
+  };
   // When the reservation feature is enabled, a Storage upload needs an existing
   // event row. Reuse the regular draft validation/save path; never invent a slug
   // without persisting the event. Only one pre-upload save may run at a time.
@@ -1797,7 +1806,7 @@ export default function CreateInvitation() {
       if (!session) return setFlowNotice("로그인 후 발행할 수 있어요.");
       const response = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug, invitation: latestInvitation.current, publish: true }) });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) return setFlowNotice(result.code === "NO_CREDITS" ? "이용권이 없어요. 스마트스토어 이용권 구매하기 (준비 중)" : result.missingFields?.length ? `${result.error} (${result.missingFields.join(", ")})` : result.error || "발행에 실패했어요.");
+      if (!response.ok) return setFlowNotice(result.code === "NO_CREDITS" ? "이용권이 없어요. 초대장을 발행하려면 이용권 1개가 필요합니다." : result.missingFields?.length ? `${result.error} (${result.missingFields.join(", ")})` : result.error || "발행에 실패했어요.");
       setEventStatus("published");
       setPublishConfirmOpen(false);
       setPublished(true);
@@ -2018,7 +2027,7 @@ export default function CreateInvitation() {
           {guestbookMatrix.state !== "none" && <div className="dd-share-card"><div className="dd-share-card-heading"><div><h2>💬 {guestbookMatrix.label}</h2><p>하객이 축하 메시지를 남길 수 있어요.</p></div><label className="dd-share-switch"><input type="checkbox" checked={guestbookMatrix.state === "required" || invitation.guestbookEnabled !== false} disabled={guestbookMatrix.state === "required"} onChange={(event) => update("guestbookEnabled", event.target.checked)} aria-label={guestbookMatrix.label + " 사용"} /><span className="dd-share-switch-track" aria-hidden="true" /></label></div><p className="dd-share-state">{guestbookMatrix.state === "required" || invitation.guestbookEnabled !== false ? "사용 중 · 초대장에 방명록 버튼이 표시돼요." : "사용 안 함 · 기존 방명록 글은 삭제되지 않아요."}</p></div>}
           <p className="dd-share-help">설정을 변경한 뒤 임시저장 또는 수정사항 반영을 눌러 주세요. 기존 방명록 데이터는 설정을 꺼도 유지됩니다.</p>
         </div>
-        <CreditBalance variant="editor" /><p className="dd-editor-group-label">최종 확인 · 발행 <small>미리보기 후 발행하세요.</small></p><div className="dd-editor-final">
+        <CreditBalance variant="editor" onPurchase={purchaseFromEditor} /><p className="dd-editor-group-label">최종 확인 · 발행 <small>미리보기 후 발행하세요.</small></p><div className="dd-editor-final">
           <div className="dd-final-card"><span className="dd-final-eyebrow">FINAL CHECK</span><h2>🔍 초대장 최종 확인</h2><p>발행하기 전 행사 정보와 디자인을 확인해 주세요.</p><dl className="dd-final-summary"><div><dt>행사 종류</dt><dd>{eventConfig.label}</dd></div><div><dt>본문 테마</dt><dd>{templateOptions.find((template) => template.id === invitation.templateId)?.name || "선택한 템플릿"}</dd></div><div><dt>진행 상태</dt><dd>{eventStatus === "published" ? "발행 완료" : eventStatus === "paid" ? "발행 대기" : "임시저장 · 발행 전"}</dd></div></dl><button type="button" className="dd-final-preview" onClick={() => { setFlowNotice(""); setFullNoticeDismissed(false); setPreviewOpen(true); }}>◉ 전체 미리보기</button></div>
           <div className="dd-final-card"><span className="dd-final-eyebrow">PAYMENT & PUBLISH</span><h2>{eventStatus === "published" ? "🎊 초대장 발행 완료" : eventStatus === "paid" ? "발행을 준비해 주세요" : "🎉 결제 및 발행"}</h2><div className="dd-final-flow"><span className={eventStatus === "paid" || eventStatus === "published" ? "done" : "current"}>01 · 이용권</span><span className={eventStatus === "published" ? "done" : eventStatus === "paid" ? "current" : ""}>02 · 발행</span><span className={eventStatus === "published" ? "done" : ""}>03 · 링크 공유</span></div><p>{eventStatus === "published" ? "발행된 초대장을 확인하고 링크를 공유해 주세요." : eventStatus === "paid" ? "아직 초대장은 공개되지 않았습니다. 최종 확인 후 직접 발행해 주세요." : "초대장 최초 발행에는 이용권 1개가 필요합니다. 이용권이 없다면 구매 기능 준비 중 안내를 확인해 주세요."}</p>{eventStatus === "published" && eventSlug ? <a className="dd-final-primary" href={`/invite/${eventSlug}?from=owner`}>발행된 초대장 보기 →</a> : <button type="button" className="dd-final-primary" disabled={Boolean(submitting) || uploadingPhoto || galleryBusy} onClick={requestPublish}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg><span>{"초대장 발행하기 →"}</span></button>}</div>
           
@@ -2046,7 +2055,7 @@ export default function CreateInvitation() {
         <p>초대장을 발행하려면 이용권 1개가 필요합니다.</p>
         <div className="dd-publish-dialog-credit"><span>보유 이용권</span><strong className="dd-credit-empty">0개</strong></div>
         <button type="button" className="dd-publish-dialog-action dd-publish-dialog-primary" onClick={() => {setPublishConfirmOpen(false);setFlowNotice("");}}>확인</button>
-        <small className="dd-publish-dialog-footnote">스마트스토어 이용권 구매 기능 준비 중</small>
+        <button type="button" className="dd-publish-dialog-action dd-publish-dialog-secondary" onClick={purchaseFromEditor}>이용권 구매</button>
       </> : <>
         <div className="dd-publish-dialog-icon" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></div>
         <h2 id="publish-confirm-title">초대장을 발행할까요?</h2>

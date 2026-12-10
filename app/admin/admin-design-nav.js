@@ -6,6 +6,8 @@ export default function AdminDesignNav({ current = "" }) {
     ["event-types", "/admin/event-types", "행사 유형 관리"],
     ["bgm", "/admin/bgm", "공용 BGM 관리"],
     ["credits", "/admin/credits", "이용권 관리"],
+    ["smartstore", "/admin/smartstore", "스마트스토어 주문 관리"],
+    ["reviews", "/admin/review-events", "리뷰 이벤트 관리"],
     ["members", "/admin/members", "전체 회원 관리"],
     ["deletion-logs", "/admin/deletion-logs", "삭제 로그 관리"],
   ];

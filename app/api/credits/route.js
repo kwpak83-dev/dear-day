@@ -9,10 +9,11 @@ export async function GET(request) {
  const {data:{user},error}=await db.auth.getUser(token);
  if(error||!user) return NextResponse.json({error:"로그인이 만료되었어요."},{status:401});
  const [grants,ledger]=await Promise.all([
- db.from("credit_grants").select("id,source,quantity,remaining,expires_at,reason,created_at").eq("user_id",user.id).order("expires_at",{ascending:true}),
+ db.from("credit_grants").select("id,source,quantity,remaining,expires_at,reason,created_at,refund_lock_id").eq("user_id",user.id).order("expires_at",{ascending:true}),
  db.from("credit_ledger").select("id,grant_id,event_id,action,amount,reason,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(100)
  ]);
  if(grants.error||ledger.error) return NextResponse.json({error:"이용권 내역을 불러오지 못했어요."},{status:503});
- const now=Date.now(),balance=(grants.data||[]).reduce((sum,g)=>sum+(new Date(g.expires_at).getTime()>now?g.remaining:0),0);
- return NextResponse.json({balance,grants:grants.data,ledger:ledger.data});
+  const entries=grants.data.map(({refund_lock_id,...grant})=>({...grant,refundLocked:Boolean(refund_lock_id)}));
+ const now=Date.now(),balance=entries.reduce((sum,g)=>sum+(!g.refundLocked&&new Date(g.expires_at).getTime()>now?g.remaining:0),0);
+ return NextResponse.json({balance,grants:entries,ledger:ledger.data});
 }
