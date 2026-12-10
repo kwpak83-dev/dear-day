@@ -1,105 +1,45 @@
 "use client";
+import {useEffect,useState} from "react";
+import MyPageLayout from "../../components/my-page-layout";
+import {inquiryRequest} from "../../lib/inquiry-browser";
+import {prepareInquiryPhoto} from "../../lib/prepare-inquiry-photo";
 
-import { useEffect, useState } from "react";
-import { inquiryRequest } from "../../lib/inquiry-browser";
-import { prepareInquiryPhoto } from "../../lib/prepare-inquiry-photo";
-
-const endpoint = "/api/smartstore/reviews";
-const statusLabel = {pending:"확인 대기",granted:"지급 완료",rejected:"반려"};
-const date = value => value ? new Date(value).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"}) : "—";
-
-export default function ReviewEventPage() {
-  const [data,setData] = useState(null);
-  const [order,setOrder] = useState("");
-  const [refreshOrder,setRefreshOrder] = useState("");
-  const [message,setMessage] = useState("");
-  const [login,setLogin] = useState(false);
-  const [busy,setBusy] = useState(false);
-  const [proof,setProof] = useState(null);
-
-  async function load() {
-    setData(await inquiryRequest(endpoint));
-    setLogin(false);
-  }
-  useEffect(()=>{
-    void load().catch(error=>{setLogin(error.status===401);setMessage(error.message);});
-  },[]);
-  async function run(work) {
-    setBusy(true);
-    setMessage("");
-    try { await work(); }
-    catch(error) {setLogin(error.status===401);setMessage(error.message);}
-    finally {setBusy(false);}
-  }
-  function submit(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const photo = new FormData(form).get("proof");
-    return run(async()=>{
-      const bytes = await prepareInquiryPhoto(photo);
-      await inquiryRequest(endpoint+"?order="+encodeURIComponent(order),{
-        method:"POST",body:bytes,
-      });
-      form.reset();
-      setOrder("");
-      setProof(null);
-      setMessage("리뷰 신청을 접수했어요.");
-      await load();
-    });
-  }
-
-  return <main style={{maxWidth:760,margin:"auto",padding:24,color:"#59483a"}}>
-    <h1>스마트스토어 리뷰 이벤트</h1>
-    <p role="status">{message}</p>
-    {login && <a href="/?login=required&returnUrl=%2Freview-event">로그인하고 참여 내역 확인</a>}
-    {data && <>
-      {data.open ? <section>
-        <p>{data.settings.starts_on} ~ {data.settings.ends_on} (한국시간) · 이용권 {data.settings.reward_quantity}개</p>
-        <p>구매확정 후 해당 이용권으로 초대장을 발행하고 작성하신 리뷰를 제출해 주세요. 리뷰의 별점이나 내용의 긍정 여부는 심사 조건에 포함되지 않아요.</p>
-        <p>증빙에는 다른 사람의 사진, 전화번호, 주소 등 불필요한 개인정보가 보이지 않도록 가려 주세요.</p>
-        <form onSubmit={submit}>
-          <label>신청할 구매 내역 <select required value={order} onChange={event=>setOrder(event.target.value)}>
-            <option value="">구매 내역 선택</option>
-            {data.options.map(item=><option key={item.product_order_id} value={item.product_order_id}>
-              {date(item.paid_at)} · {item.snapshot.name} · {item.product_order_id}
-            </option>)}
-          </select></label>
-          {!data.options.length && <p>현재 신청할 수 있는 구매 내역이 없어요.</p>}
-          <p><label>리뷰 캡처 이미지 <input name="proof" type="file" required accept="image/jpeg,image/png,image/webp" /></label></p>
-          <button type="submit" disabled={busy||!order}>{busy?"처리 중…":"신청하기"}</button>
-        </form>
-        {data.orders.length>0 && <p>
-          <label>구매확정 상태 재확인 <select value={refreshOrder} onChange={event=>setRefreshOrder(event.target.value)}>
-            <option value="">구매 내역 선택</option>
-            {data.orders.map(item=><option key={item.product_order_id} value={item.product_order_id}>
-              {date(item.paid_at)} · {item.snapshot.name} · {item.product_order_id}
-            </option>)}
-          </select></label>{" "}
-          <button type="button" disabled={busy||!refreshOrder} onClick={()=>run(async()=>{
-            await inquiryRequest(endpoint+"?refresh&order="+encodeURIComponent(refreshOrder),{method:"POST"});
-            await load();
-            setMessage("구매 상태를 다시 확인했어요.");
-          })}>상태 확인</button>
-        </p>}
-      </section> : <p>현재 신규 신청을 받지 않아요.</p>}
-
-      <section>
-        <h2>내 신청 내역</h2>
-        {data.applications.length===0 && <p>신청 내역이 없어요.</p>}
-        <ul>{data.applications.map(item=>{
-          const current = item.evidence.find(image=>image.id===item.evidence_key && !image.deleted_at);
-          return <li key={item.id} style={{marginBlock:12}}>
-            {date(item.submitted_at)} · {item.order.snapshot.name} · {item.product_order_id} · {item.revoked_at?"지급 후 회수":statusLabel[item.status]}
-            {item.status==="granted" && <> · 이용권 {item.reward_quantity}개 · 만료 {date(item.reward?.expires_at)}</>}
-            {item.rejection_reason && <div>반려 사유 {item.rejection_reason}</div>}
-            {current && <button type="button" disabled={busy} onClick={()=>run(async()=>{
-              const result = await inquiryRequest(endpoint+"?evidence="+current.id);
-              setProof({id:current.id,url:result.url});
-            })}>증빙 보기</button>}
-            {proof?.id===current?.id && proof && <p><img src={proof.url} alt="제출한 리뷰 증빙" style={{maxWidth:"100%"}} /></p>}
-          </li>;
-        })}</ul>
-      </section>
-    </>}
-  </main>;
+const endpoint="/api/smartstore/reviews";
+const labels={pending:"확인 대기",granted:"지급 완료",rejected:"반려"};
+const date=v=>v?new Date(v).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"}):"—";
+export default function ReviewEventPage(){
+ const [data,setData]=useState(null),[order,setOrder]=useState(""),[message,setMessage]=useState(""),[login,setLogin]=useState(false),[busy,setBusy]=useState(false),[file,setFile]=useState(null),[preview,setPreview]=useState(""),[proof,setProof]=useState(null),[error,setError]=useState(false);
+ async function load(){const next=await inquiryRequest(endpoint);setData(next);setLogin(false);return next;}
+ useEffect(()=>{void load().catch(e=>{setLogin(e.status===401);setError(true);setMessage(e.message);});},[]);
+ useEffect(()=>{if(!file){setPreview("");return;}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
+ async function run(work){setBusy(true);setMessage("");setError(false);try{await work();}catch(e){setLogin(e.status===401);setError(true);setMessage(e.message);}finally{setBusy(false);}}
+ const eligible=new Set((data?.options||[]).map(x=>x.product_order_id));
+ const prior=new Map((data?.applications||[]).map(x=>[x.product_order_id,x]));
+ const purchases=[...new Map([...(data?.orders||[]),...(data?.options||[])].map(x=>[x.product_order_id,x])).values()].filter(x=>eligible.has(x.product_order_id)||!prior.has(x.product_order_id)||prior.get(x.product_order_id).status==="rejected");
+ const selected=purchases.find(x=>x.product_order_id===order);
+ const canApply=eligible.has(order);
+ async function submit(e){e.preventDefault();if(!file||!canApply||busy)return;await run(async()=>{const bytes=await prepareInquiryPhoto(file);await inquiryRequest(endpoint+"?order="+encodeURIComponent(order),{method:"POST",body:bytes});setFile(null);setOrder("");setMessage("리뷰 신청을 접수했어요. 확인 후 이용권을 지급해 드릴게요.");await load();});}
+ return <MyPageLayout current="review-event"><div className="dd-review">
+ <nav className="rv-nav"><a href="/">← 홈으로 돌아가기</a><a href="/my-profile#my-credits">내 이용권 →</a></nav>
+ <section className="rv-hero"><span className="rv-kicker">REVIEW EVENT</span><h1>소중한 후기를 남겨주세요!</h1>{data?.open?<><strong>이용권 {data.settings.reward_quantity}개 더 드려요!</strong><p>{data.settings.starts_on} ~ {data.settings.ends_on} (한국시간)</p></>:<p>디어데이 리뷰 이벤트</p>}</section>
+ {message&&<div className={"rv-notice "+(error?"rv-error":"")} role="status">{message}</div>}
+ {login&&<a className="rv-primary" href="/?login=required&returnUrl=%2Freview-event">로그인하고 참여하기</a>}
+ {!data&&!message&&<p role="status">이벤트 정보를 불러오는 중이에요.</p>}
+ {data?.open&&<>
+ <section className="rv-card"><h2>이벤트 참여 방법</h2><ol className="rv-steps">{["구매확정","초대장 발행","리뷰 작성·캡처","신청·이용권 지급"].map((s,i)=><li key={s}><span>{i+1}</span>{s}</li>)}</ol><p className="rv-muted">리뷰의 별점이나 긍정적인 내용은 심사 조건이 아니에요.</p></section>
+ <section className="rv-card"><h2>리뷰 이벤트 신청</h2>
+ {purchases.length===0?<div className="rv-empty">현재 신청할 수 있는 구매 내역이 없어요.<br/>이미 신청한 주문은 아래 신청 내역에서 확인해 주세요.</div>:<form onSubmit={submit}>
+ <label className="rv-label" htmlFor="rv-order">01. 구매 내역 선택</label><select id="rv-order" value={order} disabled={busy} onChange={e=>{setOrder(e.target.value);setFile(null);}}><option value="">구매 내역을 선택해 주세요</option>{purchases.map(x=><option key={x.product_order_id} value={x.product_order_id}>{date(x.paid_at)} · {x.snapshot?.name} · {eligible.has(x.product_order_id)?"신청 가능":"확인 필요"} · {x.product_order_id}</option>)}</select>
+ {selected&&<div className="rv-order"><div><b>{selected.snapshot?.name}</b><p>{date(selected.paid_at)} · {selected.product_order_id}</p><span className={"rv-badge "+(canApply?"rv-ok":"")}>{canApply?"신청 가능":"신청 조건 확인 필요"}</span></div><button type="button" className="rv-secondary" disabled={busy} onClick={()=>run(async()=>{await inquiryRequest(endpoint+"?refresh&order="+encodeURIComponent(order),{method:"POST"});const next=await load();setMessage(next.options.some(x=>x.product_order_id===order)?"신청할 수 있는 구매 내역이에요.":"구매확정, 초대장 발행 및 참여 한도를 확인해 주세요.");})}>{busy?"확인 중…":"구매 상태 확인"}</button></div>}
+ {selected&&!canApply&&<p className="rv-muted">구매확정 및 해당 이용권으로 초대장 발행을 완료한 뒤 상태를 확인해 주세요. 환불 진행 또는 참여 한도에 따라 신청이 제한될 수 있어요.</p>}
+ {canApply&&<><label className="rv-label" htmlFor="rv-file">02. 리뷰 캡처 첨부</label><div className="rv-upload">{preview&&<img src={preview} alt="첨부 이미지 미리보기"/>}<input key={file?"selected":"empty"} id="rv-file" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)setFile(f);}}/><label className="rv-secondary" htmlFor="rv-file">{file?"이미지 교체":"이미지 첨부하기"}</label>{file&&<><span className="rv-filename">{file.name}</span><button type="button" className="rv-secondary" disabled={busy} onClick={()=>setFile(null)}>삭제</button></>}<p className="rv-muted">JPG, PNG, WebP · 5MB 이하</p></div><p className="rv-muted">다른 사람의 사진, 전화번호, 주소 등 불필요한 개인정보는 가려 주세요.</p><button className="rv-primary" type="submit" disabled={busy||!file}>{busy?"처리 중…":"리뷰 이벤트 신청하기"}</button></>}
+ </form>}</section></>}
+ {data&&!data.open&&<section className="rv-card">현재 신규 신청을 받지 않아요.</section>}
+ {data&&<section className="rv-card"><h2>내 신청 내역</h2>{!data.applications.length&&<p className="rv-empty">아직 신청 내역이 없어요.</p>}{data.applications.map(item=>{const current=item.evidence.find(x=>x.id===item.evidence_key&&!x.deleted_at);return <article className="rv-history" key={item.id}><div className="rv-history-top"><span>{date(item.submitted_at)} 신청</span><span className={"rv-badge "+(item.status==="granted"&&!item.revoked_at?"rv-ok":"")}>{item.revoked_at?"지급 후 회수":labels[item.status]}</span></div><h3>{item.order.snapshot.name}</h3><p className="rv-muted">상품주문번호 {item.product_order_id}</p>{item.status==="granted"&&<p className="rv-reward">이용권 {item.reward_quantity}개 · 만료 {date(item.reward?.expires_at)}</p>}{item.rejection_reason&&<p>반려 사유: {item.rejection_reason}</p>}{item.status==="rejected"&&eligible.has(item.product_order_id)&&<p>다시 신청할 수 있어요.</p>}{current&&<button type="button" className="rv-secondary" disabled={busy} onClick={()=>run(async()=>{const result=await inquiryRequest(endpoint+"?evidence="+current.id);setProof(result.url);})}>첨부 이미지 보기</button>}</article>;})}</section>}
+ <div className="rv-bottom"><a className="rv-primary" href="/my-profile#my-credits">내 이용권 확인하기</a><a className="rv-secondary" href="/">홈으로 돌아가기</a></div>
+ {proof&&<div className="rv-overlay" role="dialog" aria-modal="true" aria-label="제출한 리뷰 증빙" onClick={()=>setProof(null)} onKeyDown={e=>{if(e.key==="Escape")setProof(null);}}><div className="rv-modal" onClick={e=>e.stopPropagation()}><button autoFocus className="rv-secondary" onClick={()=>setProof(null)}>닫기 ×</button><img src={proof} alt="제출한 리뷰 증빙"/></div></div>}
+ <style jsx>{`
+ .dd-review{max-width:780px;margin:0 auto;padding:12px 0 40px;color:#59483a;font-size:15px;line-height:1.65;min-width:0;word-break:keep-all}
+ .dd-review *{box-sizing:border-box}.dd-review h1,.dd-review h2,.dd-review h3{font-family:inherit;letter-spacing:-.035em;line-height:1.4;margin:0;color:#493a32;font-weight:700}.dd-review p{margin:8px 0}.rv-nav,.rv-bottom,.rv-history-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.rv-nav{margin-bottom:16px}.rv-nav a{color:#59483a;font-size:14px;font-weight:600;text-decoration:none;padding:8px 0}.rv-hero{background:linear-gradient(135deg,#f6e9e5,#f8f3eb);border:1px solid #eadbd3;border-radius:18px;padding:32px 16px;text-align:center;margin-bottom:18px}.rv-kicker{font-size:12px;letter-spacing:.18em;color:#925362;font-weight:700}.rv-hero h1{font-size:clamp(21px,4vw,29px);margin:10px 0}.rv-hero strong{font-size:clamp(22px,4vw,32px);color:#a35f6d}.rv-hero p{font-size:13px;color:#75665e}.rv-card{background:white;border:1px solid #e7e1da;border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 4px 18px #493a3208}.rv-card h2{font-size:20px;margin-bottom:16px}.rv-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0;list-style:none;margin:0 0 14px}.rv-steps li{display:flex;flex-direction:column;align-items:center;text-align:center;font-size:13px;gap:7px}.rv-steps span{display:grid;place-items:center;width:32px;height:32px;background:#f2e7df;border-radius:50%;font-weight:700}.rv-muted{font-size:13px;color:#756960;overflow-wrap:anywhere}.rv-label{display:block;font-weight:700;margin:18px 0 8px}.dd-review select{display:block;width:100%;min-height:48px;border:1px solid #cfc1b7;border-radius:9px;padding:10px;background:#fff;color:#493a32;font:inherit}.rv-order{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#faf7f3;padding:14px;border-radius:10px;margin-top:12px}.rv-order p{font-size:12px;overflow-wrap:anywhere}.rv-badge{display:inline-block;background:#f4e8dc;color:#805b36;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700}.rv-ok{background:#e5eee6;color:#42634b}.rv-upload{position:relative;border:1px dashed #c8b5a8;border-radius:12px;padding:20px;text-align:center;background:#fcfaf8;display:flex;flex-direction:column;align-items:center;gap:10px}.rv-upload input{position:absolute;width:1px;height:1px;opacity:0}.rv-upload input:focus-visible+label{outline:2px solid #a35f6d;outline-offset:3px}.rv-upload img{max-width:100%;max-height:240px;object-fit:contain}.rv-filename{font-size:13px;overflow-wrap:anywhere;max-width:100%}.rv-primary,.rv-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;padding:10px 16px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;text-align:center}.rv-primary{background:#a35f6d;color:white;border:1px solid #a35f6d;width:100%;margin-top:12px}.rv-secondary{background:white;color:#59483a;border:1px solid #d6c8bd}.dd-review button:disabled{background:#eeeae6;color:#8b817a;border-color:#e0dad4;cursor:not-allowed}.rv-empty,.rv-notice{padding:16px;border-radius:10px;background:#f5f1eb;font-size:14px}.rv-error{background:#f9e8e5;color:#8b3838}.rv-history{border:1px solid #e7e1da;border-radius:10px;padding:16px;margin-top:12px}.rv-history-top{font-size:13px;margin-bottom:10px}.rv-history h3{font-size:16px}.rv-reward{font-weight:700;color:#925362}.rv-bottom>*{flex:1;margin:0}.rv-overlay{position:fixed;inset:0;background:#0009;z-index:9999;display:grid;place-items:center;padding:16px}.rv-modal{background:white;padding:16px;border-radius:12px;max-width:720px;width:100%;max-height:90dvh;overflow:auto;text-align:right}.rv-modal img{display:block;max-width:100%;max-height:72dvh;margin:12px auto 0;object-fit:contain}@media(max-width:480px){.rv-card{padding:16px}.rv-steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.rv-bottom{flex-direction:column}.rv-bottom>*{width:100%}.rv-order .rv-secondary{width:100%}}
+ `}</style></div></MyPageLayout>;
 }
