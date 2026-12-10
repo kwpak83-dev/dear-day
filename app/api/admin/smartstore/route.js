@@ -78,7 +78,7 @@ export async function POST(request) {
       return json(await manageRefund(auth.db, { id: body.id, actor: auth.user.id, action: body.action.slice(7) }));
     }
     if (process.env.SMARTSTORE_SYNC_ENABLED !== "true") return json({ error: "주문 동기화가 비활성화되어 있어요." }, 409);
-    if (body?.action === "sync") return json(await syncOrders(auth.db));
+    if (body?.action === "sync") return json(await syncOrders(auth.db, null, { manual: true }));
     if (!["inspect", "approve", "retry"].includes(body?.action) || !id.test(body.id || "")) return json({ error: "주문 요청을 확인해 주세요." }, 400);
     if (body.action !== "inspect" && process.env.SMARTSTORE_GRANTS_ENABLED !== "true") {
       return json({ error: "지급 기능이 비활성화되어 있어요." }, 409);

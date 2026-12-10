@@ -4,6 +4,7 @@ import { inquiryUuid } from "../../../../lib/inquiry-attachments.js";
 import { publicReviews, readReviewSettings, recheckReviewPurchase, removeReviewEvidence, reviewAudience, reviewEvidenceUrl,
   reviewFields, reviewOpen, reviewOrderId, reviewPhoto, reviewPublicClient, uploadReviewEvidence } from "../../../../lib/smartstore/reviews.js";
 
+const terminalStatuses = "(CANCELED,RETURNED,CANCELED_BY_NOPAYMENT)";
 const purchaseFields = "product_order_id,order_id,channel_id,snapshot,paid_at,order_status,confirmed_at,refund_review_reason";
 const messages = {
   closed:"이벤트 신청 기간이 아니에요.", duplicate:"이 구매 건의 신청 내역이 이미 있어요.",
@@ -47,6 +48,7 @@ export async function GET(request) {
     if (!open) return json({open:false,applications:applications.data,orders:[],options:[]});
     const [orders,options] = await Promise.all([
       db.from("smartstore_orders").select(purchaseFields).eq("user_id",user.id).not("grant_id","is",null)
+        .is("refunded_at",null).not("order_status","in",terminalStatuses)
         .order("paid_at",{ascending:false}).limit(100),
       db.rpc("smartstore_review_options",{p_user:user.id}),
     ]);
@@ -67,12 +69,16 @@ export async function POST(request) {
   try {
     if (!reviewOpen(await readReviewSettings(db))) return json({error:messages.closed},409);
     const {data:order,error} = await db.from("smartstore_orders").select(purchaseFields)
-      .eq("product_order_id",id).eq("user_id",user.id).not("grant_id","is",null).maybeSingle();
+      .eq("product_order_id",id).eq("user_id",user.id).not("grant_id","is",null)
+        .is("refunded_at",null).not("order_status","in",terminalStatuses).maybeSingle();
     if (error) throw Error("REVIEW_PURCHASE_READ");
     if (!order) return json({error:messages.ineligible},409);
     if (params.has("refresh")) {
       const checkedAt = await recheckReviewPurchase(db,order);
-      return json({eligible:Boolean(checkedAt)});
+      if (!checkedAt) return json({eligible:false});
+      const refreshed = await db.rpc("smartstore_review_options",{p_user:user.id});
+      if (refreshed.error) throw Error("REVIEW_OPTIONS");
+      return json({eligible:refreshed.data.some(option=>option.product_order_id===id)});
     }
     let bytes;
     try { bytes = await reviewPhoto(request); }

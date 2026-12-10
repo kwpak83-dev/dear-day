@@ -80,6 +80,51 @@ test("refund evidence requires full completed cancellation and rejects partial, 
   });
   assert.throws(()=>refundEvidence(row,{...order,order_id:"999"},checkedAt),/REFUND_ORDER_MISMATCH/);
 });
+test("delivery-free completed return uses provider completion time and zero remaining payment and quantity", () => {
+  const order={product_order_id:"200",order_id:"100",channel_id:"300",paid_at:"2026-12-10T13:45:15.124+09:00",
+    snapshot:{originId:"400",sellerCode:"FIXTURE",quantity:1,paidAmount:1000}};
+  const returned={claimId:"500",claimStatus:"RETURN_DONE",returnCompletedDate:"2026-12-10T16:26:33.209+09:00",
+    requestQuantity:1,refundExpectedDate:"2026-12-19T00:00:00.000+09:00",refundStandbyStatus:"환불처리완료"};
+  const row={order:{orderId:"100"},productOrder:{
+    productOrderId:"200",productId:"300",originalProductId:"400",sellerProductCode:"FIXTURE",
+    productOrderStatus:"RETURNED",claimType:"RETURN",claimStatus:"RETURN_DONE",expectedDeliveryMethod:"NOTHING",
+    quantity:1,initialQuantity:1,remainQuantity:0,totalPaymentAmount:1000,initialPaymentAmount:1000,remainPaymentAmount:0,
+  },currentClaim:{return:returned},return:{...returned},completedClaims:[{claimType:"RETURN",claimStatus:"RETURN_DONE"}]};
+  const checkedAt="2026-12-10T16:30:00+09:00";
+  const evidence={initialQuantity:1,initialAmount:1000,state:"full_return",claimId:"500",completedAt:"2026-12-10T07:26:33.209Z"};
+  assert.deepEqual(refundEvidence(row,order,checkedAt),evidence);
+  assert.deepEqual(refundEvidence({...row,currentClaim:undefined},order,checkedAt),evidence);
+  for (const change of [{remainPaymentAmount:100},{remainQuantity:1},{claimStatus:"RETURN_REQUEST"},{productOrderStatus:"DELIVERED"},{expectedDeliveryMethod:"DELIVERY"}]) {
+    assert.equal(refundEvidence({...row,productOrder:{...row.productOrder,...change}},order,checkedAt).state,"review");
+  }
+  for (const change of [{requestQuantity:0},{returnCompletedDate:undefined},{refundStandbyStatus:undefined}]) {
+    assert.equal(refundEvidence({...row,currentClaim:{return:{...returned,...change}}},order,checkedAt).state,"review");
+  }
+});
+
+test("purchase decision dates and verified return withdrawals preserve the historical grant block", () => {
+  const products=new Map([["300",{channel_id:"300",origin_id:"400",seller_code:"FIXTURE",credits_per_unit:1}]]);
+  const row={order:{orderId:"100",paymentDate:"2026-12-10T17:17:08+09:00"},productOrder:{
+    productOrderId:"200",productId:"300",originalProductId:"400",sellerProductCode:"FIXTURE",
+    productOrderStatus:"PURCHASE_DECIDED",decisionDate:"2026-12-10T18:21:38+09:00",
+    claimType:"RETURN",claimStatus:"RETURN_REJECT",
+    quantity:1,initialQuantity:1,remainQuantity:1,totalPaymentAmount:1000,initialPaymentAmount:1000,remainPaymentAmount:1000,optionPrice:0,
+  },currentClaim:{return:{claimStatus:"RETURN_REJECT"}}};
+  const checkedAt="2026-12-10T18:27:22+09:00";
+  const result=projectOrder(row,products,checkedAt);
+  assert.equal(result.confirmedAt,row.productOrder.decisionDate);
+  assert.equal(result.claimSeen,true);
+  assert.equal(result.payable,false);
+  assert.equal(result.returnWithdrawalVerified,true);
+  assert.equal(projectOrder({...row,productOrder:{...row.productOrder,remainPaymentAmount:500}},products,checkedAt).returnWithdrawalVerified,false);
+  assert.equal(projectOrder({...row,productOrder:{...row.productOrder,remainQuantity:0}},products,checkedAt).returnWithdrawalVerified,false);
+  assert.equal(projectOrder({...row,productOrder:{...row.productOrder,decisionDate:undefined}},products,checkedAt).returnWithdrawalVerified,false);
+  assert.equal(projectOrder({...row,completedClaims:[{claimType:"RETURN",claimStatus:"RETURN_DONE"}]},products,checkedAt).returnWithdrawalVerified,false);
+  assert.equal(projectOrder({...row,currentClaim:{return:{claimStatus:"RETURN_REQUEST"}}},products,checkedAt).returnWithdrawalVerified,false);
+  assert.equal(projectOrder({...row,productOrder:{...row.productOrder,productOrderStatus:"RETURNED"}},products,checkedAt).returnWithdrawalVerified,false);
+  assert.equal(projectOrder(row,products,checkedAt,{claimStatus:"RETURN_REQUEST",claimSeen:true}).returnWithdrawalVerified,false);
+});
+
 const bin = process.env.TEST_POSTGRES_BIN;
 const postgresImage = process.env.TEST_POSTGRES_IMAGE;
 test("buyer-initiated refresh can grant to a different enrolled recipient without exposing their result", async () => {
@@ -236,6 +281,9 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     assert.equal(await sql("select pg_has_role('fixture_migration','fixture_storage_owner','SET');"),"f");
     await sql("set role fixture_migration; " + migration("202612100005_smartstore_reviews.sql") + "; reset role;");
     await sql(migration("202612100006_smartstore_dispatch.sql"));
+    await sql(migration("202612100007_smartstore_return_refunds.sql"));
+    await sql(migration("202612100008_smartstore_review_return_withdrawal.sql"));
+    await sql(migration("202612100009_smartstore_manual_sync.sql"));
     const buyer=randomUUID(), other=randomUUID(), admin=randomUUID();
     const key="a".repeat(64), otherKey="b".repeat(64);
     await sql(`insert into auth.users(id) values ('${buyer}'),('${other}'),('${admin}');
@@ -249,6 +297,15 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     assert.equal(JSON.parse(await sql(`select smartstore_begin_priority('${priorityLease}','${buyer}','${ticket}');`)).status,"waiting");
     await sql(`select smartstore_finish_sync('${ordinaryLease}',clock_timestamp());`);
     const cursor = await sql("select cursor_at::text from smartstore_sync_state;");
+    const manualLease = randomUUID();
+    assert.equal(await sql(`select smartstore_begin_sync('${ordinaryLease}');`),"null");
+    assert.equal(await sql("select has_function_privilege('authenticated','smartstore_begin_manual_sync(uuid)','execute');"),"f");
+    const manualAttempts = await Promise.all([manualLease, ordinaryLease].map(lease =>
+      session(`select smartstore_begin_manual_sync('${lease}');`).then(value => [lease,JSON.parse(value)])));
+    const acquired = manualAttempts.filter(([,value])=>value);
+    assert.equal(acquired.length,1);
+    assert.equal(await sql(`select smartstore_begin_sync('${priorityLease}');`),"null");
+    await sql(`select smartstore_finish_sync('${acquired[0][0]}',null);`);
     const priority = `select smartstore_begin_priority('${priorityLease}','${buyer}','${ticket}');`;
     const attempts = await Promise.all([session(priority),session(priority)]);
     assert.deepEqual(attempts.map(row=>JSON.parse(row).status).sort(),["leased","waiting"]);
@@ -509,6 +566,56 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     assert.equal(await sql(decideReview("400",nextProof,"revoke")),"revoked");
     assert.equal(await sql(decideReview("400",nextProof,"revoke")),"already_revoked");
     assert.equal(await sql("select count(*) from credit_ledger where idempotency_key='smartstore-review-refund:400';"),"1");
+
+    assert.equal(await sql(refundCall("402","lock")),"refund_locked");
+    const returnLock = await lockOf("402");
+    const returnedEvidence = {state:"full_return",claimId:"9501",initialQuantity:1,initialAmount:1000};
+    assert.equal(await sql(refundCall("402","settle","'"+returnLock+"'",{...returnedEvidence,
+      completedAt:await sql("select (clock_timestamp()-interval '10 minutes')::text;")})),"refund_review");
+    assert.equal(await lockOf("402"),returnLock);
+    const settleReturn = refundCall("402","settle","'"+returnLock+"'",{...returnedEvidence,completedAt:await checked()});
+    assert.equal(await sql(settleReturn),"refund_revoked");
+    assert.equal(await sql(settleReturn),"already_refunded");
+    assert.equal(await sql(`select order_status,claim_type,claim_status,refunded_at is not null,g.remaining,g.refund_lock_id is null
+      from smartstore_orders o join credit_grants g on g.id=o.grant_id where product_order_id='402';`),"RETURNED|RETURN|RETURN_DONE|t|0|t");
+    assert.equal(await sql("select count(*),sum(amount) from credit_ledger where idempotency_key='smartstore-refund:402';"),"1|-1");
+
+    // TEST B-shaped order: historical claim and old refund review, but purchase grant already spent on publication.
+    await sql(`update smartstore_review_settings set enabled=true,member_limit=3;
+      update smartstore_orders set claim_seen=true,claim_type='RETURN',claim_status='RETURN_REQUEST',payable=false,
+        confirmed_at=null,refund_review_reason='used' where product_order_id='401';`);
+    const option401=()=>sql(`select count(*) from smartstore_review_options('${reviewer}') where product_order_id='401';`);
+    const order401=()=>sql(`select claim_seen,payable,review_return_withdrawal_verified,
+      refund_review_reason is null,confirmed_at is not null
+      from smartstore_orders where product_order_id='401';`);
+    const observe401=async(overrides={})=>{
+      const value=await checked();
+      const row=JSON.parse(await sql("select snapshot from smartstore_orders where product_order_id='401';"));
+      const payload={id:"401",orderId:"401",channel:"300",status:"PURCHASE_DECIDED",claimType:"RETURN",claimStatus:"RETURN_REJECT",
+        confirmedAt:value,checkedAt:value,claimSeen:true,payable:false,returnWithdrawalVerified:true,snapshot:row,
+        recipientKey:reviewKey,recipientPhoneKey:reviewPhone,matchStatus:"candidate",candidateUserId:reviewer,...overrides};
+      return sql(`select smartstore_observe_recipient_order('${JSON.stringify(payload)}'::jsonb);`);
+    };
+    assert.equal(await option401(),"0");
+    const purchaseSpendBefore=await sql("select count(*) from credit_ledger l join smartstore_orders o on o.grant_id=l.grant_id where o.product_order_id='401' and l.action in ('grant','spend');");
+    assert.equal(purchaseSpendBefore,"2");
+    await observe401();
+    assert.equal(await order401(),"t|f|t|t|t");
+    assert.equal(await option401(),"1");
+    await observe401({claimStatus:"RETURN_REQUEST",returnWithdrawalVerified:false});
+    assert.equal(await option401(),"0");
+    await observe401();
+    assert.equal(await option401(),"1");
+    await sql("update credit_grants set refund_lock_id=gen_random_uuid() where id=(select grant_id from smartstore_orders where product_order_id='401');");
+    assert.equal(await option401(),"0");
+    await sql("update credit_grants set refund_lock_id=null where id=(select grant_id from smartstore_orders where product_order_id='401');");
+    await observe401({snapshot:{quantity:1,paidAmount:990}});
+    assert.equal(await option401(),"0");
+    await observe401();
+    assert.equal(await option401(),"1");
+    assert.equal(await sql("select count(*) from credit_ledger l join smartstore_orders o on o.grant_id=l.grant_id where o.product_order_id='401' and l.action in ('grant','spend');"),purchaseSpendBefore);
+    assert.equal(await sql(`select count(*) from smartstore_review_options('${reviewer}') where product_order_id='402';`),"0");
+    assert.equal(await sql("select count(*) from credit_ledger where idempotency_key='smartstore-refund:402';"),"1");
     assert.equal(await sql("select has_function_privilege('authenticated','public.smartstore_review_options(uuid)','execute')"),"f");
     await assert.rejects(session("set role authenticated; select * from public.smartstore_review_evidence;"),/permission denied/);
     await sql("insert into storage.objects values ('review-evidence','private.webp'),('template-assets','public.webp');");
@@ -927,5 +1034,47 @@ test("only a newly committed recipient grant reaches the dispatch path",async()=
     assert.deepEqual(calls,["smartstore_grant_recipient_order","smartstore_begin_dispatch"]);
   } finally {
     for(const [key,value] of Object.entries(previous))if(value===undefined)delete process.env[key];else process.env[key]=value;
+  }
+});
+test("review refresh excludes terminal purchases from the list and from direct rechecks", async () => {
+  const {GET,POST}=await import("../app/api/smartstore/reviews/route.js");
+  const user=randomUUID();
+  const env={NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_SERVICE_ROLE_KEY:"fixture-service",
+    DEARDAY_SMARTSTORE_TEST_USER_IDS:user,SMARTSTORE_REVIEW_PUBLIC_ENABLED:"false"};
+  const previous=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
+  const originalFetch=globalThis.fetch;
+  Object.assign(process.env,env);
+  const purchases=[];
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input));
+    assert.equal(url.origin,env.NEXT_PUBLIC_SUPABASE_URL);
+    if(url.pathname==="/auth/v1/user") return Response.json({id:user,app_metadata:{},user_metadata:{}});
+    if(url.pathname==="/rest/v1/smartstore_review_settings") return Response.json({
+      enabled:true,starts_on:"2020-01-01",ends_on:"2099-12-31",
+    });
+    if(["/rest/v1/smartstore_review_applications","/rest/v1/rpc/smartstore_review_options"].includes(url.pathname)) return Response.json([]);
+    if(url.pathname==="/rest/v1/smartstore_orders"){
+      purchases.push(url.searchParams);
+      return Response.json([]);
+    }
+    throw Error("Unexpected request "+url.pathname);
+  };
+  try {
+    const endpoint="http://localhost/api/smartstore/reviews";
+    const headers={Authorization:"Bearer fixture"};
+    const list=await GET(new Request(endpoint,{headers}));
+    assert.equal(list.status,200);
+    assert.deepEqual((await list.json()).orders,[]);
+    const direct=await POST(new Request(endpoint+"?refresh&order=200",{method:"POST",headers}));
+    assert.equal(direct.status,409);
+    assert.equal(purchases.length,2);
+    for(const query of purchases){
+      assert.equal(query.get("refunded_at"),"is.null");
+      assert.equal(query.get("order_status"),"not.in.(CANCELED,RETURNED,CANCELED_BY_NOPAYMENT)");
+      assert.equal(query.get("user_id"),"eq."+user);
+    }
+  } finally {
+    globalThis.fetch=originalFetch;
+    for(const [key,value] of Object.entries(previous)) if(value===undefined)delete process.env[key];else process.env[key]=value;
   }
 });
