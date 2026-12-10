@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useState,useRef} from "react";
 import {getSupabaseBrowserClient} from "../../../lib/supabase/browser";
 import AdminDesignNav from "../admin-design-nav";
 import MemberInvitations from "./member-invitations";
@@ -16,16 +16,19 @@ export default function MembersAdmin(){
   async function run(){setBusy(true);setMessage("");try{const p=new URLSearchParams({page:String(page)});if(query)p.set("search",query);const r=await fetch("/api/admin/members?"+p,{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});const j=await r.json();if(!r.ok)throw Error(j.error||"회원 조회 실패");if(active){setUsers(j.users||[]);setHasMore(j.hasMore||false);if(j.searchLimited)setMessage("검색 결과는 최대 100명까지 표시됩니다.");}}catch(e){if(active&&e.name!=="AbortError")setMessage(e.message);}finally{if(active)setBusy(false);}}
   run();return()=>{active=false;controller.abort();};
  },[token,page,query]);
- async function openMember(u){setSelected(u);setDetail(null);setMessage("");try{const r=await fetch("/api/admin/members?userId="+encodeURIComponent(u.id),{headers:{Authorization:"Bearer "+token},cache:"no-store"});const j=await r.json();if(!r.ok)throw Error(j.error||"상세 조회 실패");setDetail(j);}catch(e){setMessage(e.message);}}
- return <main style={{maxWidth:1150,margin:"28px auto",padding:"0 16px 60px",color:"#26375b"}}>
-  <div style={{fontSize:11,letterSpacing:2,color:"#284c9a",fontWeight:700}}>ADMIN · MEMBERS</div>
-  <h1 style={{fontFamily:"serif",fontSize:"clamp(30px,5vw,46px)",margin:"10px 0"}}>전체 회원 관리</h1>
+ const requestId=useRef(0);
+ const [detailError,setDetailError]=useState("");
+ const closeMember=()=>{requestId.current++;setSelected(null);setDetail(null);setDetailError("");};
+ async function openMember(u){const id=++requestId.current;setDetailError("");setSelected(u);setDetail(null);setMessage("");try{const r=await fetch("/api/admin/members?userId="+encodeURIComponent(u.id),{headers:{Authorization:"Bearer "+token},cache:"no-store"});const j=await r.json();if(!r.ok)throw Error(j.error||"상세 조회 실패");if(id===requestId.current)setDetail(j);}catch(e){if(id===requestId.current)setDetailError(e.message);}}
+ return <main className="mm-admin">
+  <h1>전체 회원 관리</h1>
   <AdminDesignNav current="members"/>
   <p style={{fontSize:14,color:"#68748a"}}>고객 지원 및 이용권 주문 확인을 위한 관리자 전용 조회 화면입니다. 회원 정보는 외부에 공유하지 마세요.</p>
   <section style={section}>
+   <h2>회원 목록</h2><p className="mm-caption">{query?"검색 결과":"현재 페이지"} {users.length}명</p>
    <form onSubmit={e=>{e.preventDefault();setPage(1);setQuery(search.trim());}} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
     <input aria-label="회원 검색" style={input} value={search} onChange={e=>setSearch(e.target.value)} placeholder="이름 · 연락처 · 이메일 검색 (2자 이상)"/>
-    <button style={btn} type="submit" disabled={busy||!!(search.trim()&&search.trim().length<2)}>검색</button>
+    <button style={{...btn,background:"#284b73",color:"#fff"}} type="submit" disabled={busy||!!(search.trim()&&search.trim().length<2)}>검색</button>
     <button style={btn} type="button" onClick={()=>{setSearch("");setQuery("");setPage(1);}}>전체 보기</button>
    </form>
    <div style={{overflowX:"auto",marginTop:16}}>
@@ -34,7 +37,7 @@ export default function MembersAdmin(){
      <tbody>{users.map(u=><tr key={u.id} style={{borderBottom:"1px solid #e8eaf0"}}>
       <td style={{padding:11,fontWeight:700}}>{u.name}</td><td style={{padding:11}}>{u.mobile?phone(u.mobile).replace(/(\d{3}-)\d{3,4}(-\d{4})/,"$1****$2"):"정보 없음"}</td>
       <td style={{padding:11}}>{u.email||"정보 없음"}</td><td style={{padding:11}}>{date(u.joinedAt)}</td><td style={{padding:11}}>{date(u.lastSignInAt)}</td>
-      <td style={{padding:11}}><button style={btn} onClick={()=>openMember(u)}>상세</button></td>
+      <td style={{padding:11}}><button style={btn} onClick={()=>openMember(u)}>상세 보기</button></td>
      </tr>)}</tbody>
     </table>
     {!busy&&users.length===0&&<p style={{textAlign:"center",padding:20}}>조회된 회원이 없습니다.</p>}
@@ -44,16 +47,18 @@ export default function MembersAdmin(){
    </div>}
    {busy&&<p role="status">불러오는 중...</p>}
   </section>
-  {selected&&<section style={section}>
-   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><h2 style={{margin:0,fontSize:20}}>회원 상세 정보</h2><button style={btn} onClick={()=>{setSelected(null);setDetail(null);}}>닫기</button></div>
-   {!detail?<p>상세 정보를 불러오는 중...</p>:<>
-    <dl style={{display:"grid",gridTemplateColumns:"minmax(90px,140px) 1fr",gap:12,fontSize:14,overflowWrap:"anywhere"}}>
-     { [["이름",detail.user.name],["연락처",phone(detail.user.mobile)],["가입 이메일",detail.user.email||"정보 없음"],["가입일",date(detail.user.joinedAt)],["최근 로그인",date(detail.user.lastSignInAt)],["로그인 방식",detail.user.provider||"정보 없음"],["회원 ID",detail.user.id],["이용권 잔액",detail.stats.creditsAvailable+"개"],["누적 지급",detail.stats.creditsIssued+"개"],["전체 초대장",detail.stats.invitationCount+"개"],["발행 초대장",detail.stats.publishedCount+"개"]].map(([k,v])=><div key={k} style={{display:"contents"}}><dt style={{color:"#68748a"}}>{k}</dt><dd style={{margin:0}}>{v}</dd></div>)}
-    </dl>
-    <a href={"/admin/credits?member="+encodeURIComponent(detail.user.name)} style={{...btn,display:"inline-block",textDecoration:"none",marginTop:10}}>이 회원 이용권 관리 →</a>
+  {selected&&<div className="mm-overlay"><div className="mm-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보">
+   <div className="mm-head"><h2>회원 상세 정보</h2><button style={btn} onClick={closeMember}>닫기 ×</button></div>
+   {detailError?<p role="alert">{detailError}</p>:!detail?<p role="status">상세 정보를 불러오는 중...</p>:<>
+    <div className="mm-head"><div><h2>{detail.user.name}</h2><span className="mm-caption">{detail.user.provider==="naver"?"네이버 로그인":detail.user.provider||"로그인 방식 정보 없음"}</span></div><a href={"/admin/credits?member="+encodeURIComponent(detail.user.name)} style={{...btn,background:"#284b73",color:"#fff",textDecoration:"none"}}>이 회원 이용권 관리 →</a></div>
+    <div className="mm-stats">{[["사용 가능 이용권",detail.stats.creditsAvailable],["누적 지급",detail.stats.creditsIssued],["전체 초대장",detail.stats.invitationCount],["발행 초대장",detail.stats.publishedCount]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}개</strong></div>)}</div>
+    <section style={section}><h2>기본 회원 정보</h2><dl className="mm-info">{[["연락처",phone(detail.user.mobile)],["가입 이메일",detail.user.email||"정보 없음"],["가입일",date(detail.user.joinedAt)],["최근 로그인",date(detail.user.lastSignInAt)]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><div className="mm-id"><span className="mm-caption">회원 ID</span><div>{detail.user.id} <button style={btn} onClick={()=>navigator.clipboard.writeText(detail.user.id).then(()=>setMessage("회원 ID를 복사했습니다.")).catch(()=>setMessage("복사에 실패했습니다."))}>복사</button></div></div></section>
+    <MemberInvitations key={selected.id} member={selected} token={token}/>
    </>}
-  </section>}
-  {selected&&detail&&<MemberInvitations key={selected.id} member={selected} token={token}/>}
+   {message&&<p role="status">{message}</p>}
+   <button className="mm-close" style={btn} onClick={closeMember}>닫기</button>
+  </div></div>}
   {message&&<p role="alert" style={{color:"#9b3e32"}}>{message}</p>}
+ <style jsx>{` .mm-admin{max-width:1560px;margin:auto;padding:28px;background:#f4f6f9;color:#24364b;font:14px/1.55 Arial,"Noto Sans KR",sans-serif;min-height:100vh}.mm-admin *{box-sizing:border-box}.mm-admin h1,.mm-admin h2{font-family:inherit;font-weight:700;color:#24364b;letter-spacing:-.03em;margin:0 0 12px}.mm-admin h1{font-size:28px}.mm-admin h2{font-size:20px}.mm-admin button:disabled{opacity:.45;cursor:not-allowed!important}.mm-caption,.mm-info dt,.mm-stats small{color:#64748b}.mm-overlay{position:fixed;inset:0;z-index:9999;background:#172b4388;display:grid;place-items:center;padding:16px}.mm-modal{background:white;border-radius:14px;width:min(1000px,100%);max-height:90dvh;overflow:auto;padding:24px}.mm-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}.mm-head h2{margin:0}.mm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.mm-stats>div{background:#edf2f7;border-radius:8px;padding:16px}.mm-stats strong{display:block;font-size:24px;color:#284b73}.mm-info{display:grid;grid-template-columns:1fr 1fr;gap:16px;overflow-wrap:anywhere}.mm-info dd{margin:4px 0 0}.mm-id{border-top:1px solid #e2e8f0;padding-top:12px;overflow-wrap:anywhere}.mm-close{width:100%;margin-top:16px}@media(max-width:700px){.mm-admin{padding:12px}.mm-modal{padding:16px}.mm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mm-info{grid-template-columns:1fr}} `}</style>
  </main>;
 }
