@@ -34,9 +34,13 @@ const dispatchLabel = { pending:"발송 대기", sent:"발송 완료", failed:"�
 const shippedStatus = new Set(["DELIVERING","DELIVERED","PURCHASE_DECIDED"]);
 const refundReview = { used: "사용 이력 있음", adjusted_balance: "잔여량 불일치",
   no_prior_lock: "환불 전 잠금 확인 필요", unverified_or_partial: "부분 환불 또는 증빙 확인 필요" };
+const orderLabels={PAYED:"결제 완료",DELIVERING:"발송 중",DELIVERED:"발송 완료",PURCHASE_DECIDED:"구매확정",RETURNED:"반품 완료",CANCELED:"취소 완료",EXCHANGED:"교환 완료",PAYMENT_WAITING:"결제 대기"};
+const claimLabels={RETURN_REQUEST:"반품 요청",RETURN_REJECT:"반품 철회·거부",RETURN_DONE:"반품 완료",CANCEL_REQUEST:"취소 요청",CANCEL_DONE:"취소 완료"};
 const formatDate = value => value ? new Date(value).toLocaleString("ko-KR",{ timeZone:"Asia/Seoul" }) : "—";
 
 export default function SmartstoreAdminPage() {
+  const [productOpen,setProductOpen]=useState(false);
+  const [detail,setDetail]=useState(null);
   const [list, setList] = useState(null);
   const [product, setProduct] = useState(blank);
   const [id, setId] = useState("");
@@ -66,23 +70,23 @@ export default function SmartstoreAdminPage() {
     try {
       const result = action && await call("",action);
       await refresh();
-      if (result) setMessage(statusLabel[result.status] || result.status);
+      if (result) {setMessage(statusLabel[result.status] || result.status);if(action.action==="product"&&result.status==="saved")setProductOpen(false);}
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
   useEffect(() => { void run(); }, []);
-  return <main style={{ maxWidth: 1160, margin: "auto", padding: 24 }}>
+  return <main className="ss-admin">
     <h1>스마트스토어 주문 관리</h1>
     <AdminDesignNav current="smartstore" />
-    <p role="status">{message}</p>
-    {list && <>
+    {(message||busy)&&<p className="ss-notice" role="status">{busy?"처리 중…":message}</p>}
+    {list && <><div className="ss-stats">{[["조회된 주문",list.orders.length],["지급 완료",list.orders.filter(o=>o.granted_at).length],["관리자 확인",list.orders.filter(o=>o.refund_review_reason||o.auto_review_reason).length],["환불 회수",list.orders.filter(o=>o.refunded_at).length]].map(([label,n])=><div key={label}><small>{label}</small><strong>{n}건</strong></div>)}</div>
       <section aria-label="상품 관리">
         <h2>이용권 판매 상품</h2>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-          {list.products.map(item => <button key={item.channel_id} type="button" onClick={() => setProduct(item)}>{item.name} · {item.active ? "활성" : "비활성"}</button>)}
-          <button type="button" onClick={() => setProduct(blank)}>상품 추가</button>
+          {list.products.map(item => <button key={item.channel_id} type="button" className="ss-product" onClick={() => {setProduct(item);setProductOpen(true);}}><b>{item.name}</b><small>{item.sale_price?.toLocaleString("ko-KR")}원 · 이용권 {item.credits_per_unit}개 · {item.active?"활성":"비활성"}</small><small>채널상품번호 {item.channel_id} · 수정</small></button>)}
+          <button type="button" className="ss-primary" onClick={() => {setProduct(blank);setProductOpen(true);}}>+ 상품 추가</button>
         </div>
-        <form onSubmit={event => { event.preventDefault(); void run({action:"product",product}); }}
+        {productOpen&&<div className="ss-overlay"><div className="ss-modal" role="dialog" aria-modal="true" aria-label="상품 설정"><div className="ss-heading"><h2>상품 설정</h2><button disabled={busy} onClick={()=>setProductOpen(false)}>닫기 ×</button></div><form onSubmit={event => { event.preventDefault(); void run({action:"product",product}); }}
           style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12,marginBlock:16}}>
           {Object.entries(labels).map(([key,label]) => {
             const number = key === "credits_per_unit" || key === "sale_price";
@@ -93,12 +97,11 @@ export default function SmartstoreAdminPage() {
             {kinds.map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
           <label><input type="checkbox" checked={product.active} onChange={event => setProduct({...product,active:event.target.checked})}/> 활성</label>
-          <button disabled={busy}>상품 저장</button>
-        </form>
+          <button className="ss-primary" disabled={busy}>상품 저장</button>
+        </form></div></div>}
       </section>
-      <section aria-label="주문 목록">
-        <h2>주문 목록</h2>
-        {list.usage && <p>{list.usage.month} 앱 API 호출 {list.usage.calls} / {list.usage.limit}회 · 구매 복귀용 {list.usage.reserve}회 예약</p>}
+      <section aria-label="API 사용량 및 동기화"><h2>API 사용량 및 동기화</h2>
+        {list.usage && <div className="ss-usage"><strong>{list.usage.calls} / {list.usage.limit}회</strong><progress max={list.usage.limit} value={list.usage.calls}/><small>{list.usage.month} · 구매 복귀용 {list.usage.reserve}회 예약 · 잔여 {Math.max(0,list.usage.limit-list.usage.calls)}회</small></div>}
         {list.batch && <form onSubmit={event=>{event.preventDefault();void run({action:"batch",...batch});}} style={{display:"flex",gap:8,flexWrap:"wrap",marginBlock:12}}>
           <label><input type="checkbox" checked={batch.enabled} onChange={event=>setBatch({...batch,enabled:event.target.checked})}/> 정기 조회 사용</label>
           <label>실행 간격(분) <input required type="number" min="10" max="1440" step="10" value={batch.intervalMinutes}
@@ -106,27 +109,27 @@ export default function SmartstoreAdminPage() {
           <button disabled={busy}>정기 조회 설정 저장</button>
           <span>마지막 실행 시작 {formatDate(list.batch.last_batch_started_at)}</span>
         </form>}
-        <form onSubmit={event => {event.preventDefault();void run();}} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+        </section><section aria-label="주문 목록"><h2>주문 목록</h2><form onSubmit={event => {event.preventDefault();void run();}} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <input aria-label="주문번호 또는 상품주문번호" placeholder="주문번호 또는 상품주문번호" value={id} onChange={event=>setId(event.target.value)}/>
           <select aria-label="처리 상태" value={filter} onChange={event=>setFilter(event.target.value)}>
             <option value="">전체</option><option value="pending">미지급</option><option value="granted">지급 완료</option><option value="claim">클레임</option>
           </select>
-          <button disabled={busy}>검색</button>
+          <button className="ss-primary" disabled={busy}>검색</button>
           <button type="button" disabled={busy} onClick={()=>run({action:"sync"})}>변경 주문 동기화</button>
           <button type="button" disabled={busy || !id.trim()} onClick={()=>run({action:"inspect",id:id.trim()})}>상품주문번호 상세 조회</button>
         </form>
         {list.orders.length ? <div style={{overflowX:"auto"}}><table style={{width:"100%",textAlign:"left"}}>
           <thead><tr>{["주문 / 상품주문","상품 및 결제","주문 상태","매칭 및 지급","발송","처리"].map(label=><th key={label}>{label}</th>)}</tr></thead>
           <tbody>{list.orders.map(order=><tr key={order.product_order_id}>
-            <td>{order.order_id}<br/>{order.product_order_id}</td>
+            <td><small>{order.order_id}</small><br/>{order.product_order_id}<button type="button" onClick={()=>navigator.clipboard.writeText(order.product_order_id).then(()=>setMessage("번호 복사 완료")).catch(()=>setMessage("복사 실패"))}>번호 복사</button><button type="button" onClick={()=>setDetail(order.product_order_id)}>상세 보기</button></td>
             <td>{order.snapshot.name}<br/>{formatDate(order.paid_at)} · {order.snapshot.paidAmount.toLocaleString("ko-KR")}원 · {order.snapshot.quantity}개</td>
-            <td>{order.order_status}{order.claim_seen && " · " + (order.claim_status || "클레임 확인 필요")}<br/>{order.confirmed_at && "구매확정 " + formatDate(order.confirmed_at)}</td>
+            <td><span className="ss-badge">{orderLabels[order.order_status]||order.order_status}</span>{order.claim_seen&&<div>{claimLabels[order.claim_status]||order.claim_status||"클레임 확인 필요"}</div>}<br/>{order.confirmed_at && "구매확정 " + formatDate(order.confirmed_at)}</td>
             <td>{order.granted_at ? (order.grant_method==="recipient" ? "자동 지급 완료" : "지급 완료") : order.approved_user_id ? "수동 확인 완료" : review[order.auto_review_reason] || matches[order.match_status]} · {order.snapshot.grantQuantity}개<br/>
               {(order.user_id || order.candidate_user_id) && <a href={"/admin/credits?member="+(order.user_id || order.candidate_user_id)}>매칭 회원 확인</a>}
               {order.verified_at && <><br/>관리자 {order.verified_by?.slice(0,8)}… · {formatDate(order.verified_at)}</>}
             </td>
             <td>{order.grant_method==="recipient" && order.snapshot.deliveryMethod==="NOTHING" ? <>
-              <div>{shippedStatus.has(order.order_status) ? "발송 완료" : dispatchLabel[order.dispatch_status] || "발송 대기"}</div>
+              <div>{order.refunded_at ? "환불 회수 완료" : shippedStatus.has(order.order_status) ? "발송 완료" : dispatchLabel[order.dispatch_status] || "발송 대기"}</div>
               {order.dispatch_error && <small title="발송 처리 실패 코드">{order.dispatch_error}<br/></small>}
               {order.dispatch_checked_at && <small>{formatDate(order.dispatch_checked_at)}<br/></small>}
               {list.dispatchEnabled && order.dispatch_status!=="sent" && !shippedStatus.has(order.order_status) &&
@@ -167,6 +170,8 @@ export default function SmartstoreAdminPage() {
         </table></div> : <p>조회된 주문이 없어요.</p>}
       </section>
     </>}
+    {detail&&list&&(()=>{const o=list.orders.find(x=>x.product_order_id===detail);return o&&<div className="ss-overlay"><div className="ss-modal" role="dialog" aria-modal="true" aria-label="주문 상세"><div className="ss-heading"><h2>주문 상세 정보</h2><button onClick={()=>setDetail(null)}>닫기 ×</button></div><dl>{[["상품",o.snapshot.name],["주문번호",o.order_id],["상품주문번호",o.product_order_id],["결제 금액",o.snapshot.paidAmount.toLocaleString("ko-KR")+"원"],["결제 시각",formatDate(o.paid_at)],["주문 상태",orderLabels[o.order_status]||o.order_status],["클레임",claimLabels[o.claim_status]||o.claim_status||"없음"],["구매확정",formatDate(o.confirmed_at)],["지급",formatDate(o.granted_at)],["발송 확인",formatDate(o.dispatch_checked_at)],["환불 회수",formatDate(o.refunded_at)],["사용 / 잔여",(o.used??"—")+" / "+(o.remaining??"—")+"개"]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{(o.user_id||o.candidate_user_id)&&<a href={"/admin/credits?member="+(o.user_id||o.candidate_user_id)}>매칭 회원 확인 →</a>}<button className="ss-primary" disabled={busy} onClick={()=>run({action:"inspect",id:o.product_order_id})}>최신 상태 조회</button>{message&&<p role="status">{message}</p>}</div></div>})()}
+    <style jsx>{` .ss-admin{max-width:1560px;margin:auto;padding:28px;background:#f4f6f9;color:#24364b;font-family:Arial,"Noto Sans KR",sans-serif;font-size:14px;line-height:1.55;min-height:100vh}.ss-admin *{box-sizing:border-box}.ss-admin h1,.ss-admin h2{font-family:inherit;color:#24364b;letter-spacing:-.03em;font-weight:700;margin:0 0 16px}.ss-admin h1{font-size:28px}.ss-admin h2{font-size:20px}.ss-admin section,.ss-stats>div{background:#fff;border:1px solid #dfe5ec;border-radius:12px;padding:20px;margin-top:16px}.ss-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.ss-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.ss-stats strong,.ss-usage strong{display:block;font-size:26px;color:#284b73}.ss-admin small{color:#64748b;font-size:12px}.ss-admin button,.ss-admin input:not([type=checkbox]),.ss-admin select{font:inherit;border:1px solid #cbd5e1;border-radius:7px;background:white;color:#24364b;padding:9px 12px;min-height:38px}.ss-admin button{cursor:pointer;font-weight:600}.ss-admin button:hover:not(:disabled){background:#eaf0f7}.ss-admin button:disabled{opacity:.45;cursor:not-allowed}.ss-admin button.ss-primary{background:#284b73;color:white;border-color:#284b73}.ss-admin input:not([type=checkbox]){max-width:100%}.ss-admin input[type=checkbox]{accent-color:#284b73}.ss-product{text-align:left;flex:1;min-width:230px}.ss-product small{display:block;margin-top:4px}.ss-usage progress{width:100%;height:12px;accent-color:#527ba8;display:block;margin:8px 0}.ss-admin table{border-collapse:collapse;margin-top:16px;min-width:1050px;font-size:13px}.ss-admin th{background:#edf2f7;text-align:left;font-weight:700;padding:12px}.ss-admin td{padding:14px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top;overflow-wrap:anywhere}.ss-admin td button{display:block;margin-top:6px;font-size:12px;padding:6px 9px;min-height:32px}.ss-admin a{color:#245da8}.ss-badge{display:inline-block;background:#e5edf6;color:#284b73;border-radius:20px;padding:4px 10px;font-weight:700}.ss-notice{background:#eaf0f7;border:1px solid #cbd5e1;padding:12px;border-radius:8px}.ss-overlay{position:fixed;inset:0;background:#172b4388;z-index:9999;display:grid;place-items:center;padding:16px}.ss-modal{background:white;border-radius:14px;padding:24px;width:min(760px,100%);max-height:90dvh;overflow:auto}.ss-modal input:not([type=checkbox]),.ss-modal select{width:100%}.ss-modal dl>div{display:grid;grid-template-columns:140px 1fr;gap:12px;border-bottom:1px solid #e2e8f0;padding:10px 0}.ss-modal dd{margin:0;overflow-wrap:anywhere}.ss-modal dt{color:#64748b}.ss-modal>.ss-primary{display:block;margin-top:16px}@media(max-width:700px){.ss-admin{padding:12px}.ss-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ss-admin section{padding:14px}.ss-modal{padding:16px}} `}</style>
   </main>;
 }
 
