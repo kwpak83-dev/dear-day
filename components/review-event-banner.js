@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "../lib/supabase/browser";
 
+export function ReviewGift(){return <svg viewBox="0 0 140 120" aria-hidden="true" width="100%" height="100%"><defs><linearGradient id="ddGiftFront" x2="1" y2="1"><stop stopColor="#cbb4ef"/><stop offset="1" stopColor="#9270c7"/></linearGradient></defs><ellipse cx="72" cy="108" rx="51" ry="7" fill="#7954b0" opacity=".13"/><path d="M22 48 84 48 84 101 22 101Z" fill="url(#ddGiftFront)"/><path d="M84 48 110 35 110 88 84 101Z" fill="#8e6bc1"/><path d="M17 43 44 29 115 29 88 43Z" fill="#e0d0fa"/><path d="M17 43H88V57H17Z" fill="#bda2e7"/><path d="M88 43 115 29V43L88 57Z" fill="#a58ad5"/><path d="M46 43H59V101H46Z" fill="#fff8ed"/><path d="M46 43 73 29H86L59 43Z" fill="#fff8ed"/><path d="M53 35C17 21 36 2 53 35C73 1 95 20 53 35Z" fill="none" stroke="#fff8ed" strokeWidth="7" strokeLinejoin="round"/><path d="M119 8 122 16 130 19 122 22 119 30 116 22 108 19 116 16Z" fill="#d5ad62"/><path d="M14 12 16 18 22 20 16 22 14 28 12 22 6 20 12 18Z" fill="#d5ad62"/><circle cx="128" cy="64" r="3" fill="#b49adf"/></svg>;}
+
 export default function ReviewEventBanner({ placement, userId }) {
   const [event,setEvent] = useState(null);
   useEffect(()=>{
@@ -26,22 +28,24 @@ export default function ReviewEventBanner({ placement, userId }) {
   if (!event?.open || (placement==="home" && !event.settings.home_banner)) {
     return placement==="account" && event?.history ? <p><a href="/review-event">리뷰 이벤트 신청 내역</a></p> : null;
   }
-  return <aside aria-label="리뷰 이벤트" className={"dd-event-banner "+(placement==="guide"?"guide":"")}>
+  return <aside aria-label="리뷰 이벤트" className={"dd-event-banner "+(placement==="home"?"home":"account")}>
     <a href="/review-event" className="event-link">
-      <span className="event-gift" aria-hidden="true">🎁</span>
-      <span className="event-copy"><small>{event.settings.banner_text}</small>
-      {placement==="guide"&&<><span className="event-stars" aria-hidden="true">★★★★★</span><b>디어데이가 마음에 드셨나요?</b><span className="event-request">소중한 별점과 따뜻한 후기를 남겨주세요!</span></>}
-      <strong>{placement==="guide"?`포토리뷰 작성 시 이용권 ${event.settings.reward_quantity}개 추가 증정!`:`포토리뷰 작성하고 이용권 ${event.settings.reward_quantity}개 더 받으세요!`}</strong>
-      {placement==="guide"&&<small>돌잔치 · 자녀 생일 · 부모님 칠순에도 활용해 보세요.</small>}</span>
-      <span className="event-cta">참여하기 <span aria-hidden="true">→</span></span>
+      <span className="event-gift"><ReviewGift/></span>
+      <span className="event-copy"><small className="event-kicker">OPENING EVENT</small>
+      {placement!=="home"&&<b>디어데이 오픈 기념 이벤트</b>}
+      <strong>이용권 {event.settings.reward_quantity}개 추가 증정!</strong>
+      <span className="event-request">네이버 스마트스토어 포토리뷰 작성 후 이벤트에 참여해 주세요.</span></span>
+      <span className="event-cta">참여하기 →</span>
     </a>
     <style jsx>{`
-      .dd-event-banner{margin:8px auto 12px;max-width:1100px;background:#f3e5df;border-radius:10px;color:#59483a}
-      .event-link{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 16px;text-decoration:none;color:inherit}
-      .event-gift{font-size:24px;flex-shrink:0}.event-copy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
-      .event-copy small{font-size:12px;color:#925362}.event-copy strong{font-size:15px;line-height:1.4}.event-cta{font-size:13px;color:#925362;white-space:nowrap;font-weight:700}
-      .event-stars{color:#d6aa57;font-size:24px;letter-spacing:4px}.event-request{font-size:13px}.guide .event-copy strong{color:#a35f6d;word-break:keep-all}.guide .event-link{flex-direction:column;text-align:center;padding:18px}.guide .event-copy{flex-direction:column}.guide .event-cta{background:#a35f6d;color:white;border-radius:8px;padding:10px 20px}
-      @media(max-width:600px){.dd-event-banner{margin:0 auto 8px;border-radius:8px}.event-link{padding:10px 12px;gap:9px;justify-content:space-between}.event-copy{flex:1;flex-direction:column;align-items:flex-start;gap:2px}.event-copy strong{font-size:14px}.event-copy small{font-size:11px}.event-cta{font-size:12px}.guide .event-copy{align-items:center}}
+      .dd-event-banner{margin:8px auto 12px;max-width:1100px;background:linear-gradient(110deg,#ede7fa,#e3d7f7);border-radius:12px;color:#51416c}
+      .event-link{display:flex;align-items:center;gap:12px;padding:10px 16px;text-decoration:none;color:inherit}
+      .event-gift{width:100px;height:90px;flex-shrink:0}.home .event-gift{width:62px;height:56px}
+      .event-copy{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;word-break:keep-all}
+      .event-kicker{background:white;color:#7954b0;border-radius:999px;padding:3px 11px;font-size:10px;font-weight:600;line-height:1.4}
+      .event-copy b{font-size:13px}.event-copy strong{font-size:23px;color:#67429d;line-height:1.25}.home .event-copy strong{font-size:17px}
+      .event-request{font-size:12px;line-height:1.45}.event-cta{font-size:13px;color:white;background:#7954b0;border-radius:999px;padding:8px 15px;white-space:nowrap;font-weight:700}
+      @media(max-width:600px){.dd-event-banner{margin:0 auto 8px}.event-link{padding:10px;gap:8px}.event-gift{width:72px;height:66px}.home .event-gift{width:44px;height:44px}.event-copy strong{font-size:18px}.home .event-copy strong{font-size:15px}.event-request{font-size:11px}.event-cta{font-size:11px;padding:7px 9px}}
     `}</style>
   </aside>;
 }
