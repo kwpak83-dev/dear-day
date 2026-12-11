@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import TemplateScreenEffect from "./invitation/template-screen-effect";
 import HeroIntro from "./invitation/hero-intro";
 import { HERO_FONT_STYLESHEET, getHeroFont } from "../lib/hero-fonts";
+import { sampleContentToInvitation } from "../lib/completed-template-sample";
 import { invitationFontStylesheets } from "../lib/invitation-local-fonts";
 import { getTemplateConfigRenderProps, TemplateConfigHeroLayers } from "./invitation/template-config-render";
 
@@ -73,7 +74,8 @@ export default function LandingSpecialEffectsDemo(){
  // The cover demo skips the intro sequence, so do not wait for its lettering/hold/fade timeline.
  const coverHeroConfig=heroConfig?.hero?.intro?{...heroConfig,hero:{...heroConfig.hero,intro:{...heroConfig.hero.intro,writeDuration:0,holdDuration:0,fadeDuration:0}}}:heroConfig;
  const heroRender=heroConfig?getTemplateConfigRenderProps(heroConfig,heroAssets):null;
- const coverPresentation={eventKind:"wedding",title:"박정우 & 김수지",heroTitle:"박정우 & 김수지",heroName:"박정우 & 김수지",heroFullName:"박정우 & 김수지"};
+ const coverSample=sampleContentToInvitation(data?.item?.sample_content,"wedding");
+ const coverPresentation={heroTextContext:{invitation:coverSample},eventDate:coverSample.date,eventTime:coverSample.time,eventKind:"wedding",title:"박정우 & 김수지",heroTitle:"박정우 & 김수지",heroName:"박정우 & 김수지",heroFullName:"박정우 & 김수지"};
  const body=data?.item?.thumbnail_2_url;
  const screenEffect=data?.templateConfig?.effects?.screenEffect;
  // Scale petals for this compact landing preview only; leave the saved template untouched.

@@ -214,5 +214,29 @@
     "slug": "nanumgothic",
     "files": 276,
     "bytes": 4562101
+  },
+  {
+    "family": "Caveat",
+    "slug": "caveat",
+    "files": 1,
+    "bytes": 53579
+  },
+  {
+    "family": "Water Brush",
+    "slug": "waterbrush",
+    "files": 1,
+    "bytes": 92332
+  },
+  {
+    "family": "The Nautigal",
+    "slug": "thenautigal",
+    "files": 1,
+    "bytes": 38268
+  },
+  {
+    "family": "Allison",
+    "slug": "allison",
+    "files": 1,
+    "bytes": 42147
   }
 ]
