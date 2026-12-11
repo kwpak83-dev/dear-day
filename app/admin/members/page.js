@@ -9,6 +9,48 @@ const input={padding:"10px 12px",border:"1px solid #d6dce7",borderRadius:8,fontS
 const btn={padding:"10px 16px",border:"1px solid #cbd2df",background:"#fff",borderRadius:8,cursor:"pointer",color:"#263e80"};
 const date=v=>v?new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):"정보 없음";
 const phone=v=>{const d=(v||"").replace(/\D/g,"");return d.length===11?d.replace(/(\d{3})(\d{4})(\d{4})/,"$1-$2-$3"):v||"정보 없음";};
+function SignupSetting({token}){
+ const [enabled,setEnabled]=useState(null);
+ const [saving,setSaving]=useState(false);
+ const [error,setError]=useState("");
+ async function request(next,signal){
+  const save=typeof next==="boolean";
+  const response=await fetch("/api/admin/members/signup",{
+   method:save?"POST":"GET",cache:"no-store",signal,
+   headers:{Authorization:"Bearer "+token,...(save?{"Content-Type":"application/json"}:{})},
+   body:save?JSON.stringify({enabled:next}):undefined,
+  });
+  const result=await response.json();
+  if(!response.ok||typeof result.enabled!=="boolean")throw Error();
+  return result.enabled;
+ }
+ useEffect(()=>{
+  const controller=new AbortController();
+  request(undefined,controller.signal).then(setEnabled).catch(()=>{
+   if(!controller.signal.aborted)setError("회원가입 설정을 불러오지 못했습니다. 새로고침해 주세요.");
+  });
+  return ()=>controller.abort();
+ },[token]);
+ async function toggle(){
+  setSaving(true);setError("");
+  try{setEnabled(await request(!enabled));}
+  catch{setEnabled(null);setError("저장 결과를 확인하지 못했습니다. 새로고침해 주세요.");}
+  finally{setSaving(false);}
+ }
+ return <section style={{...section,display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:14}}>
+  <div>
+   <strong style={{fontSize:16}}>신규 회원가입 허용</strong>
+   <p style={{margin:"5px 0 0",color:"#64748b"}}>변경 즉시 적용됩니다. 기존 회원은 항상 로그인할 수 있습니다.</p>
+   {error&&<p role="alert" style={{color:"#9b3e32"}}>{error}</p>}
+  </div>
+  <button type="button" role="switch" aria-label="신규 회원가입 허용" aria-checked={enabled===true}
+   disabled={enabled===null||saving} onClick={toggle}
+   style={{...btn,borderRadius:24,minWidth:88,fontWeight:700,background:enabled?"#284b73":"#f4f6fa",color:enabled?"white":"#384963"}}>
+   {saving?"저장 중":enabled===null?"확인 중":enabled?"ON":"OFF"}
+  </button>
+ </section>;
+}
+
 export default function MembersAdmin(){
  const [token,setToken]=useState(""),[users,setUsers]=useState([]),[search,setSearch]=useState(""),[query,setQuery]=useState(""),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[selected,setSelected]=useState(null),[detail,setDetail]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  useEffect(()=>{let active=true;getSupabaseBrowserClient()?.auth.getSession().then(({data})=>{if(active)setToken(data.session?.access_token||"");});return()=>{active=false;};},[]);
@@ -23,6 +65,7 @@ export default function MembersAdmin(){
  return <main className="mm-admin">
   <h1>전체 회원 관리</h1>
   <AdminDesignNav current="members"/>
+  {token&&<SignupSetting token={token}/>}
   <p style={{fontSize:14,color:"#68748a"}}>고객 지원 및 이용권 주문 확인을 위한 관리자 전용 조회 화면입니다. 회원 정보는 외부에 공유하지 마세요.</p>
   <section style={section}>
    <h2>회원 목록</h2><p className="mm-caption">{query?"검색 결과":"현재 페이지"} {users.length}명</p>

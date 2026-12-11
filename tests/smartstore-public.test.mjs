@@ -27,7 +27,7 @@ const product="https://smartstore.naver.com/fixture/products/300";
 const request=(path,token="member")=>new Request("http://localhost/api/smartstore/"+path,
   {headers:token?{Authorization:"Bearer "+token}:{}});
 
-function fixture(t) {
+function fixture(t, access={user_id:member,signup_enabled:false}) {
   const old={...process.env};
   t.after(()=>{
     for(const key of Object.keys(process.env)) if(!(key in old)) delete process.env[key];
@@ -52,6 +52,7 @@ function fixture(t) {
       {result:"success",agreementInfos:[]}:{response:{id:"fixture",name:"수신자",mobile:"010-0000-0001"}});
     assert.equal(url.origin,process.env.NEXT_PUBLIC_SUPABASE_URL);
     const user={id:member,user_metadata:{mobile_manually_updated:true,mobile:"01000000002"}};
+    if(path==="/rest/v1/rpc/naver_login_access")return access ? json(access) : Response.json({message:"offline"},{status:503});
     if(path==="/auth/v1/user")return req.headers.get("authorization")==="Bearer member"?
       json(user):Response.json({message:"expired"},{status:401});
     if(path==="/auth/v1/admin/generate_link")return json({...user,action_link:"http://localhost/verified"});
@@ -87,16 +88,44 @@ test("public checkout requires verified auth, records only the member's intent a
   assert.equal(calls.find(c=>c.path.endsWith("smartstore_orders")).query.get("user_id"),"eq."+member);
 });
 
-test("public OAuth records the Naver profile, never the manually edited contact",async t=>{
-  const calls=fixture(t);
+function naverLogin(){
   const req=new Request("http://localhost/api/auth/naver/callback?code=fixture&state=ok");
   req.cookies={get:key=>key==="dear-day-naver-state"?{value:"ok"}:undefined};
-  const response=await callback.GET(req);
+  return callback.GET(req);
+}
+
+test("public OAuth records the Naver profile, never the manually edited contact",async t=>{
+  const calls=fixture(t);
+  const response=await naverLogin();
+  assert.equal(calls.some(c=>c.path==="/auth/v1/admin/users"),false);
   assert.equal(response.headers.get("location"),"http://localhost/verified");
   const keys=recipientKeys("수신자","01000000001");
   assert.deepEqual(calls.find(c=>c.path.endsWith("smartstore_record_recipient")).body,
     {p_user:member,p_key:keys.recipientKey,p_phone_key:keys.recipientPhoneKey});
   assert.deepEqual(calls.at(-1).body,{p_user:member});
+});
+
+test("signup OFF stops new Naver accounts before any Auth, consent or recipient write",async t=>{
+  const calls=fixture(t,{user_id:null,signup_enabled:false});
+  const response=await naverLogin();
+  assert.equal(response.headers.get("location"),"http://localhost/signup/closed");
+  assert.deepEqual(calls.filter(c=>c.path.startsWith("/auth/")||c.path.startsWith("/rest/")).map(c=>c.path),
+    ["/rest/v1/rpc/naver_login_access"]);
+  assert.deepEqual(calls.at(-1).body,{p_email:"naver-fixture@accounts.dear-day.com"});
+});
+
+test("signup ON creates one new account before issuing its session",async t=>{
+  const calls=fixture(t,{user_id:null,signup_enabled:true});
+  assert.equal((await naverLogin()).headers.get("location"),"http://localhost/verified");
+  assert.deepEqual(calls.filter(c=>c.path.startsWith("/auth/")).map(c=>c.path),
+    ["/auth/v1/admin/users","/auth/v1/admin/generate_link","/auth/v1/admin/users/"+member]);
+  assert.equal(calls.find(c=>c.path==="/auth/v1/admin/users").body.email,"naver-fixture@accounts.dear-day.com");
+});
+
+test("signup access lookup errors never create an account or a login link",async t=>{
+  const calls=fixture(t,null);
+  assert.match((await naverLogin()).headers.get("location"),/reason=login-access/);
+  assert.equal(calls.some(c=>c.path.startsWith("/auth/")),false);
 });
 
 test("public recipient grant and dispatch work outside the tester list; held orders stay blocked",async t=>{
