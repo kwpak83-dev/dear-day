@@ -5,6 +5,7 @@ import { getSupabaseBrowserClient } from "../lib/supabase/browser";
 import { DEFAULT_AUTH_RETURN_PATH, getSafeAuthReturnPath } from "../lib/auth-return-url";
 import DearDayLogo from "../components/dearday-logo";
 import BusinessFooter from "../components/business-footer";
+import ReviewEventBanner from "../components/review-event-banner";
 import DearDayDesktopHeader from "../components/dearday-desktop-header";
 import DearDayMobileDrawer from "../components/dearday-mobile-drawer";
 import InvitationProgram from "../components/invitation/invitation-program";
@@ -286,6 +287,7 @@ export default function Home() {
 
   return <main className="landing-v2">
     <DearDayDesktopHeader user={user} canManageAdmin={canManageAdmin} onLogin={()=>openLogin()} onSignOut={signOut} />
+    <ReviewEventBanner placement="home" userId={user?.id} />
     <header className="landing-header">
       <a className="landing-brand" href="#top" aria-label="DearDay 홈"><DearDayLogo /></a>
       <div className="landing-mobile-actions"><button aria-label="검색" onClick={comingSoon}>⌕</button><button className="landing-menu" aria-label="메뉴 열기" onClick={() => setMenuOpen(!menuOpen)}>☰</button></div>

@@ -1,6 +1,7 @@
 import { Alex_Brush, Cinzel, Gowun_Dodum, Hi_Melody } from "next/font/google";
 import "./globals.css";
 import DeveloperToolGuard from "../components/developer-tool-guard";
+import SmartstoreLoginSync from "../components/smartstore-login-sync";
 
 const alexBrush = Alex_Brush({
   weight: "400",
@@ -30,6 +31,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         {children}
+        {process.env.SMARTSTORE_SYNC_ENABLED === "true" && <SmartstoreLoginSync />}
         {process.env.VERCEL_ENV === "production" && <DeveloperToolGuard />}
       </body>
     </html>

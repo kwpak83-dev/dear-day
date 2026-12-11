@@ -3,8 +3,10 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 (async () => {
   const source = fs.readFileSync(__dirname + '/../../lib/gallery-server.js','utf8').replace('import { createClient } from "@supabase/supabase-js";', 'const createClient = () => globalThis.testClient;');
-  const lib = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  const retention = require('node:url').pathToFileURL(require.resolve('../../lib/invitation-retention.js')).href;
+  const lib = await import('data:text/javascript;base64,' + Buffer.from(source.replace('"./invitation-retention"', JSON.stringify(retention))).toString('base64'));
   const owner=randomUUID(), event=randomUUID(), id=randomUUID();
+  const {processScopedStorageJob}=await import('../../lib/scoped-invitation-storage-worker.mjs');
   let rows=[], outbox=[], files=new Set(), removed=[], failStorage=false, failDB=false, referenced=false;
   globalThis.testClient={
     auth:{getUser:async token=>({data:{user:token==='valid'?{id:owner}:null}})},
@@ -22,27 +24,52 @@ const { randomUUID } = require('node:crypto');
         }};
       return query;
     },
-    rpc:async(name,{p_action,p_data})=>{
-      if(p_action==='purge') {
-        if(failDB)return {error:{message:'connection failed'}};
-        rows=rows.filter(row=>row.id!==p_data.id);
-      }
+    rpc:async(name,{p_action})=>{
+      assert.equal(name,'mutate_invitation_gallery');
+      assert.equal(p_action,'expire');
       return {data:true};
     },
-    storage:{from:()=>({getPublicUrl:path=>({data:{publicUrl:'https://example.test/'+path}}),remove:async paths=>{removed.push(...paths);if(failStorage)return {error:{message:'offline'}};paths.forEach(path=>files.delete(path));return {};}})},
+    storage:{from:()=>({
+      info:async path=>files.has(path)?{data:{name:path}}:{error:{status:404,code:'NoSuchKey'}},
+      remove:async paths=>{removed.push(...paths);if(failStorage)return {error:{message:'offline'}};paths.forEach(path=>files.delete(path));return {};}
+    })},
   };
   const context={supabase:globalThis.testClient,user:{id:owner},event:{id:event}};
   const seed=()=>{const path=`${owner}/gallery/${event}/${id}.jpg`;rows=[{id,event_id:event,storage_path:path,gallery_state:'deleting'}];files=new Set([path]);removed=[];};
-  seed(); failStorage=true; await lib.cleanupGallery(context); assert.equal(rows.length,1);assert.equal(files.size,1);
-  failStorage=false;failDB=true;await lib.cleanupGallery(context);assert.equal(rows.length,1);assert.equal(files.size,0);
-  failDB=false;await lib.cleanupGallery(context);assert.equal(rows.length,0); // Retry of already-removed object.
-  seed();referenced=true;await lib.cleanupGallery(context);assert.equal(removed.length,0);assert.equal(rows.length,1);
-  referenced=false;await lib.cleanupGallery(context);assert.equal(rows.length,0);
-  seed();rows[0].storage_path='someone-else/main.jpg';await lib.cleanupGallery(context);assert.equal(removed.length,0);
-  seed();outbox=[{storage_path:rows[0].storage_path,owner_id:owner}];rows=[];
-  failStorage=true;await lib.cleanupOrphanPhotos(context.supabase,owner);assert.equal(outbox.length,1);assert.equal(files.size,1);
-  failStorage=false;referenced=true;await lib.cleanupOrphanPhotos(context.supabase,owner);assert.equal(outbox.length,1);
-  referenced=false;await lib.cleanupOrphanPhotos(context.supabase,owner);assert.equal(outbox.length,0);assert.equal(files.size,0);
+  // The legacy entry points must retain both queues, even for unreferenced files.
+  for (const path of [`${owner}/gallery/${event}/${id}.jpg`, 'someone-else/main.jpg']) {
+    seed(); rows[0].storage_path=path; files=new Set([path]);
+    outbox=[{storage_path:path,owner_id:owner}];
+    for (referenced of [true,false]) {
+      await lib.cleanupGallery(context);
+      assert.deepEqual(await lib.cleanupOrphanPhotos(context.supabase,owner),{removed:0,deferred:true});
+      assert.equal(rows.length,1);assert.equal(outbox.length,1);assert.equal(files.size,1);assert.deepEqual(removed,[]);
+    }
+  }
+  // Only a separately claimed scoped job may delete. Mock the DB boundary and
+  // exercise real Storage verification, failed settlement and idempotent retry.
+  for (const folder of ['gallery','photo']) {
+    const path=`${owner}/${folder}/${event}/${id}.jpg`;
+    files=new Set([path]);removed=[];
+    let pending=true, attempt=0;
+    const db={storage:context.supabase.storage,async rpc(name,args){
+      assert.equal(args.p_job_id,1);
+      if(name==='claim_scoped_invitation_storage_cleanup')
+        return {data:pending&&!referenced?[{bucket:'invitation-photos',storage_path:path,attempt:++attempt}]:[]};
+      assert.equal(name,'settle_scoped_invitation_storage_cleanup');
+      assert.equal(args.p_attempt,attempt);
+      assert.equal(args.p_succeeded,!files.has(path));
+      if(failDB)return {error:new Error('connection failed')};
+      pending=!args.p_succeeded;
+      return {data:true};
+    }};
+    const work=()=>processScopedStorageJob(db,1);
+    referenced=true;assert.equal(await work(),'skipped');assert.equal(removed.length,0);
+    referenced=false;failStorage=true;assert.equal(await work(),'failed');assert.ok(pending);assert.equal(files.size,1);
+    failStorage=false;failDB=true;await assert.rejects(work,/connection failed/);assert.ok(pending);assert.equal(files.size,0);
+    failDB=false;assert.equal(await work(),'removed');assert.equal(pending,false);
+    assert.equal(await work(),'skipped');assert.deepEqual(removed,[path,path]);
+  }
   process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.test';process.env.SUPABASE_SERVICE_ROLE_KEY='test';
   await assert.rejects(()=>lib.galleryContext(new Request('http://test/api/gallery?slug=valid-slug')),error=>error.status===401);
   await assert.rejects(()=>lib.galleryContext(new Request('http://test/api/gallery?slug=valid-slug',{headers:{Authorization:'Bearer expired'}})),error=>error.status===401);

@@ -10,3 +10,4 @@ server-error.log
 # Local image migration artifacts and backups
 image-audit.json
 .landing-webp-preview/
+/supabase/.temp/

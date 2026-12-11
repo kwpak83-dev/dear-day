@@ -1,7 +1,9 @@
+import { smartstoreAllowed } from "../../../../../lib/smartstore/audience";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSafeAuthReturnPath } from "../../../../../lib/auth-return-url";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../../../../../lib/consent";
+import { recordNaverRecipient } from "../../../../../lib/smartstore/recipient";
 
 const NAVER_TOKEN_URL = "https://nid.naver.com/oauth2.0/token";
 const NAVER_PROFILE_URL = "https://openapi.naver.com/v1/nid/me";
@@ -61,8 +63,6 @@ export async function GET(request) {
   const token = await tokenResponse.json();
   if (!token.access_token) return failure(request, "missing-token");
 
-  const verifiedConsentDates = await getNaverConsentDates(token.access_token, clientId);
-
   const profileResponse = await fetch(NAVER_PROFILE_URL, { cache: "no-store", headers: { Authorization: "Bearer " + token.access_token } });
   if (!profileResponse.ok) return failure(request, "profile-" + profileResponse.status);
   const profile = await profileResponse.json();
@@ -71,6 +71,15 @@ export async function GET(request) {
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const email = "naver-" + naverId + "@accounts.dear-day.com";
+  const { data: access, error: accessError } = await supabase.rpc("naver_login_access", { p_email: email });
+  if (accessError || !access || !Object.hasOwn(access, "user_id")) return failure(request, "login-access");
+  let userId = access.user_id;
+  if (!userId && access.signup_enabled !== true) {
+    const closed = NextResponse.redirect(new URL("/signup/closed", request.url));
+    closed.cookies.delete("dear-day-naver-state");
+    closed.cookies.delete("dear-day-naver-return");
+    return closed;
+  }
   const profileValue = (value, maxLength) => typeof value === "string" && value.trim().length <= maxLength ? value.trim() || null : null;
   const naverProfile = profile.response;
   const profileEmail = profileValue(naverProfile.email, 254);
@@ -86,19 +95,29 @@ export async function GET(request) {
   };
   // Do not clear an existing mobile number when Naver omits the optional field.
   if (mobile) metadata.mobile = mobile;
-  const { error: createError } = await supabase.auth.admin.createUser({ email, email_confirm: true, user_metadata: metadata });
-
-  if (createError) {
-    console.info("Naver user already exists; continuing sign-in.");
+  if (!userId) {
+    const created = await supabase.auth.admin.createUser({ email, email_confirm: true, user_metadata: metadata });
+    if (created.error || !created.data?.user?.id) return failure(request, "account-create");
+    userId = created.data.user.id;
   }
 
+  const verifiedConsentDates = await getNaverConsentDates(token.access_token, clientId);
   const origin = new URL(request.url).origin;
   const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo: origin + returnPath } });
-  if (linkError || !linkData?.properties?.action_link || !linkData.user?.id) return failure(request, "session-link");
+  if (linkError || !linkData?.properties?.action_link || linkData.user?.id !== userId) return failure(request, "session-link");
   const { error: updateError } = await supabase.auth.admin.updateUserById(linkData.user.id, {
     user_metadata: { ...linkData.user.user_metadata, ...metadata, ...(linkData.user.user_metadata?.mobile_manually_updated ? { mobile: linkData.user.user_metadata.mobile, mobile_manually_updated: true } : {}) },
   });
   if (updateError) return failure(request, "profile-sync");
+
+  if (process.env.SMARTSTORE_IDENTITY_ENABLED === "true" &&
+      smartstoreAllowed(linkData.user.id)) {
+    try {
+      await recordNaverRecipient(supabase, linkData.user.id, naverProfile);
+    } catch {
+      console.warn("[naver] SmartStore recipient identity unavailable");
+    }
+  }
 
   // Record consent only after the provider confirms both required service terms.
   // If verification or persistence fails, the existing consent gate remains in place.

@@ -38,6 +38,12 @@ importers:
       react-dom:
         specifier: latest
         version: 19.2.8(react@19.2.8)
+      bcryptjs:
+        specifier: 3.0.3
+        version: 3.0.3
+      undici:
+        specifier: 7.28.0
+        version: 7.28.0
     devDependencies:
       '@tailwindcss/postcss':
         specifier: latest
@@ -47,6 +53,14 @@ importers:
         version: 4.3.3
 
 packages:
+
+  undici@7.28.0:
+    resolution: {integrity: sha512-cRZYrTDwWznlnRiPjggAGxZXanty6M8RV1ff8Wm4LWXBp7/IG8v5DnOm74DtUBp9OONpK75YlPnIjQqX0dBDtA==}
+    engines: {node: '>=20.18.1'}
+
+  bcryptjs@3.0.3:
+    resolution: {integrity: sha512-GlF5wPWnSa/X5LKM1o0wz0suXIINz1iHRLvTS+sLyi7XPbe5ycmYI3DlZqVGZZtDgl4DmasFg7gOB3JYbphV5g==}
+    hasBin: true
 
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
@@ -1086,6 +1100,10 @@ packages:
     engines: {node: '>= 10'}
 
 snapshots:
+
+  undici@7.28.0: {}
+
+  bcryptjs@3.0.3: {}
 
   '@alloc/quick-lru@5.3.0': {}
 

@@ -11,14 +11,19 @@ const bin = process.env.TEST_POSTGRES_BIN || "C:/Program Files/PostgreSQL/17/bin
 const exe = name => path.join(bin, name + (process.platform === "win32" ? ".exe" : ""));
 const migration = name => fs.readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");
 
-test("isolated PostgreSQL thumbnail migration, fencing, ownership and concurrent link/delete", { skip: !fs.existsSync(exe("initdb")) || !fs.existsSync(path.join(bin,"../share/postgres.bki")), timeout: 90000 }, async () => {
+const image = process.env.TEST_POSTGRES_IMAGE;
+test("isolated PostgreSQL thumbnail migration, fencing, ownership and concurrent link/delete", { skip: !image && (!fs.existsSync(exe("initdb")) || !fs.existsSync(path.join(bin,"../share/postgres.bki"))), timeout: 90000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dearday-thumbnail-"));
   const data = path.join(dir, "data"), port = "55439";
   const env = { ...process.env, PGHOST: "127.0.0.1", PGPORT: port, PGUSER: "postgres", PGDATABASE: "postgres", PGPASSWORD: "", PGSERVICE: "", PGSERVICEFILE: "" };
-  const run = (name, args, input) => execFileSync(exe(name), args, { env, input, encoding: "utf8", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
-  const sql = text => run("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-Atq"], text).trim();
+  const container = "dd-thumbnail-" + randomUUID();
+  const run = (name, args, input) => execFileSync(name, args, { env, input, encoding: "utf8", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const client = image ? "docker" : exe("psql");
+  const args = image ? ["exec", "-i", container, "psql", "-h", "/tmp", "-U", "postgres"] : [];
+  args.push("-X", "-v", "ON_ERROR_STOP=1", "-Atq");
+  const sql = text => run(client, args, text).trim();
   const session = text => new Promise((resolve, reject) => {
-    const child = spawn(exe("psql"), ["-X", "-v", "ON_ERROR_STOP=1", "-Atq"], { env, windowsHide: true });
+    const child = spawn(client, args, { env, windowsHide: true });
     let out = "", err = "";
     child.stdout.on("data", x => out += x); child.stderr.on("data", x => err += x);
     child.on("error", reject); child.on("close", code => code === 0 ? resolve(out.trim()) : reject(Error(err)));
@@ -26,8 +31,20 @@ test("isolated PostgreSQL thumbnail migration, fencing, ownership and concurrent
   });
   let started = false;
   try {
-    run("initdb", ["-D", data, "-U", "postgres", "-A", "trust", "--no-locale", "-E", "UTF8"]);
-    run("pg_ctl", ["-D", data, "-l", path.join(dir, "server.log"), "-o", `-h 127.0.0.1 -p ${port}`, "-w", "start"]); started = true;
+    if (image) {
+      // Keep initdb and psql on a private socket, independent of the Windows profile path.
+      run("docker", ["run","--detach","--rm","--network","none","--name",container,"--user","postgres","--entrypoint","bash",image,"-c",
+        'initdb -D /tmp/dd-pg -U postgres -A trust --no-locale -E UTF8 && exec postgres -D /tmp/dd-pg -k /tmp -h ""']);
+      started = true;
+      for (let i=0; ; i++) {
+        try { sql("select 1"); break; } catch (error) { if (i>=40) throw error; }
+        await new Promise(resolve=>setTimeout(resolve,250));
+      }
+    } else {
+      run(exe("initdb"), ["-D", data, "-U", "postgres", "-A", "trust", "--no-locale", "-E", "UTF8"]);
+      run(exe("pg_ctl"), ["-D", data, "-l", path.join(dir, "server.log"), "-o", `-h 127.0.0.1 -p ${port}`, "-w", "start"]);
+      started = true;
+    }
     sql(`create role anon; create role authenticated; create role service_role bypassrls;
       create schema auth; create table auth.users(id uuid primary key,raw_user_meta_data jsonb default '{}');
       create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -76,7 +93,8 @@ test("isolated PostgreSQL thumbnail migration, fencing, ownership and concurrent
     assert.notEqual(replacement.id,first.id);assert.notEqual(replacement.storage_path,first.storage_path);
     assert.equal(sql(`select gallery_state from event_media where id='${first.id}'`),'deleting');
   } finally {
-    if (started) run("pg_ctl", ["-D", data, "-m", "fast", "-w", "stop"]);
+    if (started && image) run("docker", ["rm", "--force", container]);
+    if (started && !image) run(exe("pg_ctl"), ["-D", data, "-m", "fast", "-w", "stop"]);
     if (!dir.startsWith(path.join(os.tmpdir(), "dearday-thumbnail-"))) throw Error("Unsafe cleanup path");
     fs.rmSync(dir, { recursive: true, force: true });
   }

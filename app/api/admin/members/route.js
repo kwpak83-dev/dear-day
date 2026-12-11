@@ -27,14 +27,14 @@ export async function GET(request){
   const [{data:account,error:accountError},events,grants]=await Promise.all([
    db.auth.admin.getUserById(userId),
    db.from("events").select("id,status").eq("owner_id",userId),
-   db.from("credit_grants").select("quantity,remaining,expires_at").eq("user_id",userId)
+   db.from("credit_grants").select("quantity,remaining,expires_at,refund_lock_id").eq("user_id",userId)
   ]);
   if(accountError||!account?.user)return reply({error:"회원을 찾을 수 없습니다."},404);
   if(events.error||grants.error)return reply({error:"회원 통계를 조회하지 못했습니다."},503);
   const now=Date.now();
   return reply({user:pick(account.user),stats:{
    invitationCount:events.data.length,publishedCount:events.data.filter(e=>e.status==="published").length,
-   creditsAvailable:grants.data.reduce((n,g)=>n+(new Date(g.expires_at).getTime()>now?g.remaining:0),0),
+   creditsAvailable:grants.data.reduce((n,g)=>n+(!g.refund_lock_id&&new Date(g.expires_at).getTime()>now?g.remaining:0),0),
    creditsIssued:grants.data.reduce((n,g)=>n+g.quantity,0)
   }});
  }
