@@ -27,7 +27,7 @@ export default function ReviewEventPage(){
  {login&&<a className="rv-primary" href="/?login=required&returnUrl=%2Freview-event">로그인하고 참여하기</a>}
  {!data&&!message&&<p role="status">이벤트 정보를 불러오는 중이에요.</p>}
  {data?.open&&<>
- <section className="rv-review-request"><div className="rv-stars" aria-hidden="true">★ ★ ★ ★ ★</div><h2>디어데이가 마음에 드셨나요?</h2><p>만족하셨다면 별점 5개와 정성스러운 후기를 남겨주세요!</p><small>여러분의 소중한 후기가 디어데이에 큰 힘이 됩니다.</small><small>별점과 후기 내용은 이용권 지급 조건이 아니에요.</small></section>
+ <section className="rv-review-request"><div className="rv-stars" aria-hidden="true">★ ★ ★ ★ ★</div><h2>디어데이가 마음에 드셨나요?</h2><p>만족하셨다면 별점 5개와 정성스러운 후기를 남겨주세요!</p><small>여러분의 소중한 후기가 디어데이에 큰 힘이 됩니다.</small></section>
  <section className="rv-card"><h2>이벤트 참여 방법</h2><ol className="rv-steps">{["구매확정","초대장 발행","포토리뷰 작성·캡처","이벤트 신청"].map((s,i)=><li key={s}><span aria-hidden="true">{["🛍","✉","📷","🎁"][i]}</span><small>STEP {i+1}</small>{s}</li>)}</ol><p className="rv-step-note">심사 완료 후 이용권을 추가로 드려요!</p></section>
  <section className="rv-card"><h2>리뷰 이벤트 신청</h2>
  {purchases.length===0?<div className="rv-empty">현재 신청할 수 있는 구매 내역이 없어요.<br/>이미 신청한 주문은 아래 신청 내역에서 확인해 주세요.</div>:<form onSubmit={submit}>
