@@ -263,12 +263,12 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
       docker(["run","--detach","--rm","--name",container,"--user","postgres","--entrypoint","bash","--env","FIXTURE_PASSWORD="+fixturePassword,
         "--publish","127.0.0.1:"+port+":5432",postgresImage,"-c",
         'printf "%s\n" "$FIXTURE_PASSWORD" > /tmp/dearday-password && ' +
-        'initdb -D /tmp/dearday-pg -U postgres --auth-host=scram-sha-256 --auth-local=trust --pwfile=/tmp/dearday-password --no-locale && ' +
+        'initdb -D /tmp/dearday-pg -U postgres --auth-host=scram-sha-256 --auth-local=trust --pwfile=/tmp/dearday-password --no-locale -E UTF8 && ' +
         'echo "host postgres postgres 0.0.0.0/0 scram-sha-256" >> /tmp/dearday-pg/pg_hba.conf && ' +
         'exec postgres -D /tmp/dearday-pg -h 0.0.0.0']);
       containerStarted = true;
     } else {
-      run("initdb",["-D",data,"-U","postgres","-A","trust","--no-locale","-E",process.platform==="win32"?"SQL_ASCII":"UTF8"]);
+      run("initdb",["-D",data,"-U","postgres","-A","trust","--no-locale","-E","UTF8"]);
       const log = fs.openSync(path.join(dir,"pg.log"),"w");
       try { server = spawn(exe("postgres"),["-D",data,"-h","127.0.0.1","-p",port],{env,windowsHide:true,stdio:["ignore",log,log]}); }
       finally { fs.closeSync(log); }
@@ -679,6 +679,26 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     assert.equal(await sql("select count(*) from credit_ledger where idempotency_key='smartstore-purchase:310';"),"1");
     assert.equal(await sql("select has_function_privilege('authenticated','public.smartstore_begin_dispatch(text,uuid)','execute')"),"f");
 
+    // The pre-existing duplicates must survive installation and remain login-capable.
+    await sql("alter table auth.users add column email text");
+    const signup=(id,name="홍 길동",mobile="010-1234-5678") =>
+      "insert into auth.users(id,email,raw_user_meta_data) values(gen_random_uuid(),'naver-"+id+"@accounts.dear-day.com','"+
+      JSON.stringify({name,mobile})+"');";
+    await sql(signup("a")+signup("b"));
+    await sql(migration("202612110001_naver_signup_settings.sql"));
+    await sql(migration("202612110002_naver_signup_guard.sql"));
+    for(const id of ["a","b"]) assert.equal(await sql("select naver_login_access('naver-"+id+"@accounts.dear-day.com')->>'user_id' is not null"),"t");
+    await assert.rejects(sql(signup("closed","이름")),/NAVER_SIGNUP_CLOSED/);
+    await sql("update naver_signup_settings set enabled=true");
+    assert.equal(await sql("select naver_signup_duplicate('홍 길동','01012345678',null)"),"t");
+    await assert.rejects(sql(signup("c"," 홍  길동 ","+82 10 1234 5678")),/NAVER_SIGNUP_DUPLICATE/);
+    await assert.rejects(sql(signup("missing","이름","")),/NAVER_SIGNUP_PROFILE_REQUIRED/);
+    await sql(signup("d","홍 길동","01077778888")+signup("e","김이름"));
+    const results=await Promise.allSettled(["f","g"].map(id=>session("begin;"+signup(id,"동시가입")+"select pg_sleep(0.2);commit;")));
+    assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+    assert.match(results.find(r=>r.status==="rejected").reason.message,/NAVER_SIGNUP_DUPLICATE/);
+    assert.equal(await sql("select count(*) from auth.users where email like 'naver-%'"),"5");
+    assert.equal(await sql("select has_function_privilege('authenticated','public.naver_signup_duplicate(text,text,text)','execute')"),"f");
   } finally {
     if (containerStarted) docker(["rm","--force",container]);
     if (server && server.exitCode === null) {
@@ -726,18 +746,27 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       await page.goto("http://fixture.local/");
       await page.exposeFunction("recordSave",()=>events.push("save"));
       await page.addScriptTag({content:
-        'function getSupabaseBrowserClient(){return {auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}}};'+source+
+        'const sessionFetch=fetch;function getSupabaseBrowserClient(){return {auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}}};'+source+
         '; window.saveSucceeds=false; window.refreshCount=0; window.purchaseState=""; window.addEventListener("dearday:smartstore-refresh",()=>refreshCount++);'+
         'window.addEventListener("dearday:smartstore-purchase",e=>purchaseState=e.detail);'+
         'document.querySelector("button").onclick=()=>openSmartstorePurchase({save:async()=>{await recordSave();return window.saveSucceeds;}});'
       });
       page.on("dialog", dialog=>dialog.accept());
+      const buy=page.getByRole("button",{name:"Buy",exact:true});
+      const confirm=page.getByRole("button",{name:"N 이용권 구매하기"});
+      await buy.click();
+      await page.getByRole("dialog",{name:"이용권 구매 안내"}).waitFor();
+      await page.getByRole("button",{name:"취소"}).click();
+      await page.locator("#dd-purchase").waitFor({state:"detached"});
+      assert.equal(context.pages().length,1);
+      assert.deepEqual(events,[]);
       const failure = page.waitForEvent("dialog",{timeout:8000,predicate:dialog=>dialog.type()==="alert"});
-      await page.getByRole("button").click();
+      await buy.click();await confirm.click();
       await failure;
       assert.deepEqual(events,["save"]);
       await page.evaluate(()=>window.saveSucceeds=true);
-      const [popup] = await Promise.all([page.waitForEvent("popup",{timeout:8000}),page.getByRole("button").click()]);
+      await buy.click();
+      const [popup] = await Promise.all([page.waitForEvent("popup",{timeout:8000}),confirm.click()]);
       await popup.waitForURL(target,{timeout:8000});
       assert.deepEqual(events.slice(0,4),["save","save","entry","purchase"]);
       assert.equal(await popup.evaluate(()=>window.opener),null);
@@ -895,6 +924,7 @@ test("review pages: applicant history stays visible and the admin shows mixed bu
           getSession:async()=>({data:{session:{access_token:"fixture"}}}),
           onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
         }};
+        export const sessionFetch=fetch, signOutByUser=async()=>client.auth.signOut(), requestLogin=()=>{throw Error("Unexpected login request")};
         export const getSupabaseBrowserClient=()=>client;`}));
     }}],
   });

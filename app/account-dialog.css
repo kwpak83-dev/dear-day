@@ -1,0 +1,35 @@
+.dd-account-dialog {
+  margin: auto; width: min(480px, calc(100vw - 32px)); max-height: 90dvh;
+  padding: 0; border: none; border-radius: 22px; background: #fff; color: #59483a;
+  box-shadow: 0 16px 64px #32211326; font: 16px/1.6 "Noto Sans KR",sans-serif;
+  letter-spacing: -.025em; word-break: keep-all; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.dd-account-dialog::backdrop {background: rgb(37 30 25 / 48%)}
+body:has(.dd-account-dialog[open]) {overflow:hidden}
+.dd-account-dialog h2,.dd-account-dialog h3 {font-family:inherit;font-weight:750;color:#40332d;margin:0;line-height:1.4}
+.dd-account-dialog h2 {font-size:24px}
+.dd-account-dialog h3 {font-size:18px}
+.dd-account-dialog p {margin:7px 0 0;color:#665c54}
+.dd-account-dialog strong {color:#594130;font-weight:700}
+.dd-purchase-copy {padding:28px 28px 0}
+.dd-purchase-copy section {margin-top:20px}
+.dd-purchase-copy section+section {border-top:1px solid #ede5da;padding-top:18px}
+.dd-purchase-copy h3 span {color:#96704b;margin-right:3px}
+.dd-purchase-copy .dd-purchase-note {background:#faf6f0;color:#865c36;font-size:14px;border-radius:9px;padding:9px 12px;margin-top:12px}
+.dd-account-dialog footer {position:sticky;bottom:0;background:#fff;padding:16px 28px 24px}
+.dd-account-dialog footer p {text-align:center;font-size:14px;margin:0 0 10px}
+.dd-account-actions {display:flex;gap:10px}
+.dd-account-actions button {font:inherit;font-weight:700;letter-spacing:inherit;min-height:50px;flex:1;border:1px solid #e2d9d2;background:white;border-radius:12px;color:#59483a;cursor:pointer}
+.dd-account-actions button:last-child {flex:2.3;color:white;background:#79634f;border:0}
+.dd-account-actions button.dd-buy {background:#008645}
+.dd-account-actions b {font:1000 19px Arial,sans-serif;margin-right:5px}
+.dd-account-dialog.dd-recovery {padding:26px;text-align:center;max-width:420px}
+.dd-recovery h2 {font-size:20px}
+.dd-recovery .dd-account-actions {margin-top:22px}
+@media(max-width:500px){
+  .dd-purchase-copy {padding:22px 19px 0}
+  .dd-account-dialog footer {padding:15px 19px 19px}
+  .dd-account-dialog {font-size:15px}
+  .dd-account-dialog h3 {font-size:17px}
+  .dd-account-dialog button {font-size:16px}
+}

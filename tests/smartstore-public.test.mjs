@@ -43,24 +43,33 @@ function fixture(t, access={user_id:member,signup_enabled:false}) {
   });
   delete process.env.SMARTSTORE_BATCH_SECRET;
   const calls=[];
+  calls.identity={recipient_key:"a".repeat(64),phone_key:"b".repeat(64),profile_set_at:new Date().toISOString(),observed_at:new Date().toISOString()};
   t.mock.method(globalThis,"fetch",async(input,init)=>{
     const req=new Request(input,init), url=new URL(req.url), path=url.pathname;
     calls.push({path,body:req.body?await req.json():null,query:url.searchParams});
     const json=data=>Response.json(data);
     if(url.hostname==="nid.naver.com")return json({access_token:"fixture"});
     if(url.hostname==="openapi.naver.com")return json(path.endsWith("agreement")?
-      {result:"success",agreementInfos:[]}:{response:{id:"fixture",name:"수신자",mobile:"010-0000-0001"}});
+      {result:"success",agreementInfos:[]}:{response:{id:"fixture",name:"수신자",mobile:"010-0000-0001",...calls.profile}});
     assert.equal(url.origin,process.env.NEXT_PUBLIC_SUPABASE_URL);
     const user={id:member,user_metadata:{mobile_manually_updated:true,mobile:"01000000002"}};
     if(path==="/rest/v1/rpc/naver_login_access")return access ? json(access) : Response.json({message:"offline"},{status:503});
+    if(path==="/rest/v1/rpc/naver_signup_duplicate")return json(Boolean(calls.duplicate));
+    if(path==="/rest/v1/smartstore_recipient_identities")return json(calls.identity?[calls.identity]:[]);
+    if(path==="/rest/v1/rpc/smartstore_record_recipient")calls.identity={recipient_key:calls.at(-1).body.p_key,phone_key:calls.at(-1).body.p_phone_key,observed_at:new Date().toISOString(),profile_set_at:new Date().toISOString()};
     if(path==="/auth/v1/user")return req.headers.get("authorization")==="Bearer member"?
       json(user):Response.json({message:"expired"},{status:401});
     if(path==="/auth/v1/admin/generate_link")return json({...user,action_link:"http://localhost/verified"});
     if(path.startsWith("/auth/v1/admin/users"))return json(user);
     if(path==="/rest/v1/smartstore_products")return json([{channel_id:"300",event_kind:"wedding",purchase_url:product}]);
     if(path==="/rest/v1/rpc/smartstore_open_purchase")return json(ticket);
-    if(path==="/rest/v1/smartstore_review_settings")return json({enabled:true,starts_on:"2020-01-01",ends_on:"2099-01-01"});
-    if(path==="/rest/v1/rpc/smartstore_review_options")return json([{product_order_id:"200"}]);
+    if(path==="/rest/v1/smartstore_review_settings")return json({enabled:true,starts_on:"2020-01-01",ends_on:"2099-01-01",...calls.settings});
+    if(path==="/rest/v1/rpc/smartstore_review_options")return json(calls.options??[{product_order_id:"200"}]);
+    if(path==="/rest/v1/smartstore_orders" && calls.purchases){
+      const filter=url.searchParams.get("product_order_id");
+      return json(calls.purchases.filter(o=>!filter||filter==="eq."+o.product_order_id));
+    }
+    if(path==="/rest/v1/smartstore_review_applications" && calls.history)return json(calls.history);
     if(["/rest/v1/rpc/smartstore_record_recipient","/rest/v1/rpc/smartstore_reconcile_recipient"].includes(path))return json(true);
     if(["/rest/v1/smartstore_orders","/rest/v1/smartstore_purchase_intents","/rest/v1/smartstore_review_applications"].includes(path))return json([]);
     throw Error("Unexpected fixture endpoint "+path);
@@ -154,4 +163,69 @@ test("public reviews respect event eligibility and the independent review switch
   delete process.env.SMARTSTORE_PUBLIC_ENABLED;
   assert.equal((await purchase.POST(request("purchase"))).status,403);
   assert.equal(smartstoreAllowed(tester),true);
+});
+
+test("new Naver ID cannot duplicate a pair or bypass missing profile fields",async t=>{
+  const calls=fixture(t,{user_id:null,signup_enabled:true});
+  calls.duplicate=true;
+  calls.profile={id:"another",email:"new@example.org",name:" 수신자 ",mobile:"+82 10-0000-0001"};
+  assert.equal((await naverLogin()).headers.get("location"),"http://localhost/signup/duplicate");
+  assert.deepEqual(calls.find(c=>c.path.endsWith("naver_signup_duplicate")).body,
+    {p_name:"수신자",p_mobile:"01000000001",p_key:recipientKeys("수신자","01000000001").recipientKey});
+  for (const profile of [{mobile:null},{name:"  "},{mobile:"010-****-0001"}]) {
+    calls.profile=profile;
+    assert.match((await naverLogin()).headers.get("location"),/duplicate\?missing=1/);
+  }
+  assert.equal(calls.some(c=>c.path.startsWith("/auth/")),false);
+});
+
+test("missing, invalid or stale identity blocks GET and POST before checkout until existing member signs in",async t=>{
+  const calls=fixture(t);
+  const good=calls.identity;
+  for (const identity of [null,{...good,phone_key:null},{...good,profile_set_at:null},{...good,observed_at:"2000-01-01"}]){
+    calls.identity=identity;
+    for(const method of [purchase.GET,purchase.POST]){
+      const response=await method(request("purchase"));
+      assert.equal(response.status,409);
+      assert.deepEqual(await response.json(),{code:"RECIPIENT_LOGIN_REQUIRED"});
+    }
+  }
+  assert.ok(calls.every(c=>c.path==="/auth/v1/user"||(c.path.endsWith("recipient_identities")&&c.query.get("user_id")==="eq."+member)));
+  calls.duplicate=true;
+  assert.equal((await naverLogin()).headers.get("location"),"http://localhost/verified");
+  assert.ok(!calls.some(c=>c.path.endsWith("naver_signup_duplicate")));
+  assert.equal((await purchase.POST(request("purchase"))).status,200);
+  assert.equal(calls.filter(c=>c.path.endsWith("smartstore_open_purchase")).length,1);
+});
+
+test("review selection filters claims, keeps history and distinguishes purchase conditions",async t=>{
+  const calls=fixture(t);
+  const grant={source:"smartstore",user_id:member,credit_ledger:[{user_id:member,action:"spend"}]};
+  const row=(product_order_id,extra={})=>({product_order_id,grant,order_status:"DELIVERED",checked_at:"2026-12-11",paid_at:"2026-12-10",...extra});
+  const withdrawn={claim_seen:true,claim_type:"RETURN",claim_status:"RETURN_REJECT"};
+  calls.purchases=[
+    row("1"),row("2",{grant:{...grant,credit_ledger:[]}}),row("3",{checked_at:null}),
+    row("4",{claim_type:"RETURN",claim_status:"RETURN_REQUEST"}),row("5",{claim_status:"CANCEL_REQUEST"}),
+    row("6",{order_status:"RETURNED"}),row("7",{order_status:"CANCELED"}),row("8",withdrawn),
+    row("9",{...withdrawn,grant:{...grant,refund_lock_id:"locked"}}),
+    row("10",{...withdrawn,order_status:"PURCHASE_DECIDED",confirmed_at:"2026-12-11"}),
+    row("11",{grant:{...grant,credit_ledger:[{action:"revoke"}]}}),row("12")
+  ];
+  calls.options=["4","9","10"].map(product_order_id=>({product_order_id}));
+  calls.history=[{product_order_id:"12",status:"pending"},{product_order_id:"6",status:"granted"}];
+  const list=async()=> (await reviews.GET(request("reviews"))).json();
+  const data=await list();
+  assert.deepEqual(data.orders.map(o=>[o.product_order_id,o.state]),[
+    ["1","confirm"],["2","publish"],["3","unknown"],["8","confirm"],["10","eligible"],["12","submitted"]]);
+  assert.deepEqual(data.options,[{product_order_id:"10"}]);
+  assert.deepEqual(data.applications,calls.history);
+  for(const id of ["4","5","6","7","9","11"])for(const suffix of ["","&refresh"]){
+    assert.equal((await reviews.POST(request("reviews?order="+id+suffix))).status,409);
+  }
+  calls.settings={member_limit:2};
+  assert.equal((await list()).orders[0].state,"limit");
+  calls.settings={enabled:false};
+  assert.equal((await list()).ended,false);
+  calls.settings={ends_on:"2020-01-02"};
+  assert.equal((await list()).ended,true);
 });

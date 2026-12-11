@@ -9,7 +9,7 @@ import DearDayLogo from "./dearday-logo";
 import CreditBalance from "./credit-balance";
 import DearDayDesktopHeader from "./dearday-desktop-header";
 import DearDayMobileDrawer, { DrawerIcon } from "./dearday-mobile-drawer";
-import { getSupabaseBrowserClient } from "../lib/supabase/browser";
+import { getSupabaseBrowserClient, sessionFetch, signOutByUser } from "../lib/supabase/browser";
 import "../app/landing-refresh.css";
 import "../app/inquiries.css";
 
@@ -35,7 +35,6 @@ export default function MyPageLayout({ current, children, inquiryRefresh = 0 }) 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    supabase.auth.getSession().then(({data}) => setUser(data.session?.user || null)).catch(() => {});
     const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user || null));
     return () => subscription.unsubscribe();
   }, []);
@@ -49,7 +48,7 @@ export default function MyPageLayout({ current, children, inquiryRefresh = 0 }) 
         const supabase = getSupabaseBrowserClient();
         const {data:{session}} = await supabase.auth.getSession();
         if (!session || session.user.id !== user.id) return;
-        const response = await fetch("/api/admin/menu-access?inquiries=1", {headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
+        const response = await sessionFetch("/api/admin/menu-access?inquiries=1", {headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
         const result = response.ok ? await response.json() : null;
         if (active) {
           setCanManageAdmin(result?.canManage === true);
@@ -61,7 +60,7 @@ export default function MyPageLayout({ current, children, inquiryRefresh = 0 }) 
   }, [user?.id, inquiryRefresh]);
   const signOut = async () => {
     const supabase = getSupabaseBrowserClient();
-    if (supabase) await supabase.auth.signOut();
+    if (supabase) await signOutByUser(supabase);
     setMenuOpen(false);
     window.location.assign("/");
   };

@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSafeAuthReturnPath } from "../../../../../lib/auth-return-url";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../../../../../lib/consent";
-import { recordNaverRecipient } from "../../../../../lib/smartstore/recipient";
+import { recordNaverRecipient, normalizeRecipient, recipientKeys } from "../../../../../lib/smartstore/recipient";
 
 const NAVER_TOKEN_URL = "https://nid.naver.com/oauth2.0/token";
 const NAVER_PROFILE_URL = "https://openapi.naver.com/v1/nid/me";
@@ -74,12 +74,13 @@ export async function GET(request) {
   const { data: access, error: accessError } = await supabase.rpc("naver_login_access", { p_email: email });
   if (accessError || !access || !Object.hasOwn(access, "user_id")) return failure(request, "login-access");
   let userId = access.user_id;
-  if (!userId && access.signup_enabled !== true) {
-    const closed = NextResponse.redirect(new URL("/signup/closed", request.url));
+  function signupNotice(path) {
+    const closed = NextResponse.redirect(new URL(path, request.url));
     closed.cookies.delete("dear-day-naver-state");
     closed.cookies.delete("dear-day-naver-return");
     return closed;
   }
+  if (!userId && access.signup_enabled !== true) return signupNotice("/signup/closed");
   const profileValue = (value, maxLength) => typeof value === "string" && value.trim().length <= maxLength ? value.trim() || null : null;
   const naverProfile = profile.response;
   const profileEmail = profileValue(naverProfile.email, 254);
@@ -96,8 +97,27 @@ export async function GET(request) {
   // Do not clear an existing mobile number when Naver omits the optional field.
   if (mobile) metadata.mobile = mobile;
   if (!userId) {
+    const pair = normalizeRecipient(naverProfile.name, naverProfile.mobile);
+    if (!pair) return signupNotice("/signup/duplicate?missing=1");
+    metadata.mobile = pair[1];
+    let key;
+    try { key = recipientKeys(...pair).recipientKey; }
+    catch { return failure(request, "signup-config"); }
+    const duplicate = async () => {
+      const { data, error } = await supabase.rpc("naver_signup_duplicate", {
+        p_name: pair[0], p_mobile: pair[1], p_key: key,
+      });
+      return error || typeof data !== "boolean" ? null : data;
+    };
+    const exists = await duplicate();
+    if (exists === null) return failure(request, "signup-check");
+    if (exists) return signupNotice("/signup/duplicate");
     const created = await supabase.auth.admin.createUser({ email, email_confirm: true, user_metadata: metadata });
-    if (created.error || !created.data?.user?.id) return failure(request, "account-create");
+    if (created.error || !created.data?.user?.id) {
+      // Auth can mask a trigger exception as a generic database error.
+      if (await duplicate()) return signupNotice("/signup/duplicate");
+      return failure(request, "account-create");
+    }
     userId = created.data.user.id;
   }
 

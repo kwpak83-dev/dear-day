@@ -57,6 +57,7 @@ async function getAuthenticatedClient(request) {
 
   const supabase = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+  if (authError && ![401,403].includes(authError.status)) return { error: "인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.", status: 503 };
   if (authError || !user) return { error: "로그인이 만료되었어요. 다시 로그인해 주세요.", status: 401 };
   return { supabase, user };
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import DearDayLogo from "../../components/dearday-logo";
 import DearDayDesktopHeader from "../../components/dearday-desktop-header";
 import DearDayMobileDrawer from "../../components/dearday-mobile-drawer";
-import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
+import { getSupabaseBrowserClient, sessionFetch, signOutByUser } from "../../lib/supabase/browser";
 import "../landing-refresh.css";
 import "./collection-showcase.css";
 import { completedTemplateCategoryToEventKind } from "../../lib/completed-template-sample";
@@ -19,7 +19,6 @@ export default function TemplateCollectionPage(){
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    supabase.auth.getSession().then(({data}) => setUser(data.session?.user || null)).catch(() => {});
     const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user || null));
     return () => subscription.unsubscribe();
   }, []);
@@ -32,7 +31,7 @@ export default function TemplateCollectionPage(){
         const supabase = getSupabaseBrowserClient();
         const {data:{session}} = await supabase.auth.getSession();
         if (!session || session.user.id !== user.id) return;
-        const response = await fetch("/api/admin/menu-access", {headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
+        const response = await sessionFetch("/api/admin/menu-access", {headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
         const result = response.ok ? await response.json() : null;
         if (active) setCanManageAdmin(result?.canManage === true);
       } catch { if (active) setCanManageAdmin(false); }
@@ -41,7 +40,7 @@ export default function TemplateCollectionPage(){
   }, [user?.id]);
   const signOut = async () => {
     const supabase = getSupabaseBrowserClient();
-    if (supabase) await supabase.auth.signOut();
+    if (supabase) await signOutByUser(supabase);
     setMenuOpen(false);
     window.location.assign("/");
   };

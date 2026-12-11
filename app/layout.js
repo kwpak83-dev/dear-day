@@ -1,6 +1,8 @@
 import { Alex_Brush, Cinzel, Gowun_Dodum, Hi_Melody } from "next/font/google";
 import "./globals.css";
+import "./account-dialog.css";
 import DeveloperToolGuard from "../components/developer-tool-guard";
+import LoginRecovery from "../components/login-recovery";
 import SmartstoreLoginSync from "../components/smartstore-login-sync";
 
 const alexBrush = Alex_Brush({
@@ -30,6 +32,7 @@ export default function RootLayout({ children }) {
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500&family=Playfair+Display:wght@600&display=swap" />
       </head>
       <body>
+        <LoginRecovery />
         {children}
         {process.env.SMARTSTORE_SYNC_ENABLED === "true" && <SmartstoreLoginSync />}
         {process.env.VERCEL_ENV === "production" && <DeveloperToolGuard />}
