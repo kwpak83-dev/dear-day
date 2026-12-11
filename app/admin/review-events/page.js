@@ -160,7 +160,7 @@ export default function ReviewEventsAdmin() {
               {item.reviewed_at&&<>{date(item.reviewed_at)} · {item.reviewed_by?.slice(0,8)}</>}
               {item.rejection_reason&&<p>{item.rejection_reason}</p>}
               {item.status==="pending"&&<>
-                <button type="button" className="re-primary" disabled={busy} onClick={()=>{setDetail(item.id);setIndividualVerified(false);setProof(null);const image=item.evidence.find(x=>x.id===item.evidence_key&&!x.deleted_at);if(image)void run(async()=>{const result=await inquiryRequest(endpoint+"?evidence="+image.id);setProof({id:image.id,url:result.url});});}}>상세 보기 · 심사</button>
+                <button type="button" className="re-primary" disabled={busy} onClick={()=>{setDetail(item.id);setResults([]);setIndividualVerified(false);setProof(null);const image=item.evidence.find(x=>x.id===item.evidence_key&&!x.deleted_at);if(image)void run(async()=>{const result=await inquiryRequest(endpoint+"?evidence="+image.id);setProof({id:image.id,url:result.url});});}}>상세 보기 · 심사</button>
               </>}
               {item.status==="granted"&&(item.revoked_at?<p>환불 회수 완료 · {date(item.revoked_at)}</p>:<>
                 <p>만료 {date(item.reward?.expires_at)} · 잔여 {item.reward?.remaining??"—"}개</p>

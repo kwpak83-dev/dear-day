@@ -313,6 +313,8 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     await sql(migration("202612100007_smartstore_return_refunds.sql"));
     await sql(migration("202612100008_smartstore_review_return_withdrawal.sql"));
     await sql(migration("202612100009_smartstore_manual_sync.sql"));
+    await sql("set role fixture_migration; " + migration("202612110003_smartstore_super_admin_review.sql") + "; reset role;");
+    assert.equal(await sql("select has_function_privilege('authenticated','public.smartstore_review_decide(uuid,uuid,uuid,text,text,timestamptz,boolean)','execute'),has_function_privilege('anon','public.smartstore_review_decide(uuid,uuid,uuid,text,text,timestamptz,boolean)','execute'),has_function_privilege('service_role','public.smartstore_review_decide(uuid,uuid,uuid,text,text,timestamptz,boolean)','execute');"),"f|f|t");
     const buyer=randomUUID(), other=randomUUID(), admin=randomUUID();
     const key="a".repeat(64), otherKey="b".repeat(64);
     await sql(`insert into auth.users(id) values ('${buyer}'),('${other}'),('${admin}');
@@ -656,6 +658,23 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     assert.equal(await sql("select public,file_size_limit,allowed_mime_types[1] from storage.buckets where id='review-evidence';"),"f|524288|image/webp");
     await assert.rejects(session("set role authenticated; insert into storage.objects values ('review-evidence','upload.webp');"),/row-level security/);
 
+    // A trusted server decision only relaxes actor equality, never order eligibility.
+    const selfProof=randomUUID(), replacement=randomUUID();
+    const selfDecision=(key,action)=>decideReview("401",key,action,reviewer).replace(/\);$/,",true);");
+    assert.equal(await sql(submitReview("401",selfProof)),"submitted");
+    assert.equal(await sql(decideReview("401",selfProof,"reject",reviewer)),"self_review");
+    assert.equal(await sql(selfDecision(selfProof,"reject")),"rejected");
+    assert.equal(await sql(submitReview("401",replacement)),"submitted");
+    await observe401({claimStatus:"RETURN_REQUEST",returnWithdrawalVerified:false});
+    assert.equal(await sql(selfDecision(replacement,"grant")),"ineligible");
+    await observe401();
+    const grantSelf=selfDecision(replacement,"grant");
+    assert.deepEqual((await Promise.all([session(grantSelf),session(grantSelf)])).sort(),["already_processed","granted"]);
+    assert.equal(await sql(selfDecision(replacement,"revoke")),"self_review");
+    assert.equal(await sql("select count(*),sum(amount) from credit_ledger where idempotency_key='smartstore-review:401' and actor_id=user_id;"),"1|1");
+    assert.equal(await sql("select count(*) from credit_admin_audit where actor_id=target_user_id and action in ('grant','review_rejected') and target_user_id='"+reviewer+"';"),"2");
+    assert.equal(await sql("select a.reviewed_by=a.user_id,g.quantity=a.reward_quantity,g.expires_at between a.reviewed_at+interval '30 days'-interval '1 second' and a.reviewed_at+interval '30 days' from smartstore_review_applications a join credit_grants g on g.id=a.grant_id where a.product_order_id='401';"),"t|t|t");
+
     // Only a committed recipient grant for a no-delivery order can acquire a dispatch lease.
     const beginDispatch = (orderId,lease) => `select smartstore_begin_dispatch('${orderId}','${lease}')->>'status';`;
     const dispatchLeases = [randomUUID(),randomUUID()];
@@ -967,6 +986,16 @@ test("review pages: applicant history stays visible and the admin shows mixed bu
 
     await page.setViewportSize({width:1200,height:850});
     await openReview("admin");
+    await page.getByRole("button",{name:"상세 보기 · 심사"}).first().click();
+    const modal=page.getByRole("dialog",{name:"리뷰 신청 상세"});
+    const single=modal.getByRole("button",{name:"승인 및 이용권 지급"});
+    await page.waitForFunction(()=>!document.querySelector('[role="dialog"] .re-danger')?.disabled);
+    assert.equal(await modal.getByRole("button",{name:"반려"}).isEnabled(),true);
+    assert.equal(await modal.getByText("본인 신청은 처리할 수 없음").count(),0);
+    assert.equal(await single.isEnabled(),false);
+    await modal.getByRole("checkbox").check();
+    assert.equal(await single.isEnabled(),true);
+    await modal.getByRole("button",{name:/닫기/}).click();
     await page.getByLabel("현재 목록 전체 선택").check();
     const pay=page.getByRole("button",{name:"선택 2건 · 이용권 2개 일괄 지급"});
     assert.equal(await pay.isEnabled(),false);

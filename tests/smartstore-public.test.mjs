@@ -229,3 +229,61 @@ test("review selection filters claims, keeps history and distinguishes purchase 
   calls.settings={ends_on:"2020-01-02"};
   assert.equal((await list()).ended,true);
 });
+
+test("review decisions trust only verified super-admin sessions for self grant and rejection",async t=>{
+  const calls=fixture(t);
+  const own={id:randomUUID(),revision:randomUUID()}, other={id:randomUUID(),revision:randomUUID()};
+  const decisions=[];
+  let admin=true, verified=true;
+  const fallback=globalThis.fetch;
+  t.mock.method(globalThis,"fetch",async(input,init)=>{
+    const req=new Request(input,init), url=new URL(req.url);
+    assert.equal(url.origin,process.env.NEXT_PUBLIC_SUPABASE_URL);
+    if(url.pathname==="/rest/v1/rpc/is_admin")return Response.json(admin);
+    if(url.pathname==="/rest/v1/smartstore_review_applications"){
+      const target=url.searchParams.get("id")==="eq."+own.id?own:other;
+      return Response.json([{id:target.id,user_id:target===own?member:tester,status:"pending",
+        order:{verified},evidence_key:target.revision}]);
+    }
+    if(url.pathname==="/rest/v1/rpc/smartstore_review_decide"){
+      const body=await req.json();
+      decisions.push(body);
+      return Response.json(body.p_action==="grant"?"granted":"rejected");
+    }
+    return fallback(req);
+  });
+  // Replace only the outbound order recheck. Auth, target lookup and RPC arguments stay real.
+  const source=new URL("../lib/smartstore/reviews.js",import.meta.url).href;
+  const hook=registerHooks({resolve(specifier,context,next){
+    if(context.parentURL?.includes("/admin/review-events/")&&specifier.endsWith("/smartstore/reviews.js")){
+      const code='export * from '+JSON.stringify(source)+'; export async function recheckReviewPurchase(db,order){return order.verified?"2026-12-11T00:00:00Z":null}';
+      return {url:"data:text/javascript,"+encodeURIComponent(code),shortCircuit:true};
+    }
+    return next(specifier,context);
+  }});
+  let route;
+  try{route=await import("../app/api/admin/review-events/route.js");}finally{hook.deregister();}
+  const act=(action,targets=[own],reviewVerified=true)=>route.POST(new Request("http://localhost/api/admin/review-events",{
+    method:"POST",headers:{Authorization:"Bearer member"},body:JSON.stringify({action,targets,reviewVerified,
+      reason:"fixture",isSuperAdmin:true,p_allow_self:true,p_actor:tester})}));
+  process.env.DEARDAY_SUPER_ADMIN_IDS=tester;
+  assert.equal((await act("grant")).status,403);
+  assert.equal((await act("reject")).status,403);
+  process.env.DEARDAY_SUPER_ADMIN_IDS=member;
+  admin=false;
+  assert.equal((await act("grant")).status,403);
+  admin=true;
+  assert.equal((await act("grant",[own],false)).status,400);
+  const statuses=async response=>(await response.json()).results.map(r=>r.status);
+  assert.deepEqual(await statuses(await act("revoke")),["self_review"]);
+  verified=false;
+  assert.deepEqual(await statuses(await act("grant")),["ineligible"]);
+  assert.equal(decisions.length,0);
+  verified=true;
+  assert.deepEqual(await statuses(await act("grant")),["granted"]);
+  assert.deepEqual(await statuses(await act("reject")),["rejected"]);
+  assert.deepEqual(await statuses(await act("grant",[own,other])),["granted","granted"]);
+  assert.deepEqual(await statuses(await act("reject",[other])),["rejected"]);
+  assert.ok(decisions.every(d=>d.p_actor===member && d.p_allow_self===(d.p_id===own.id)));
+  assert.equal(decisions.length,5);
+});
