@@ -26,7 +26,7 @@ export default function ReviewEventPage(){
  {login&&<a className="rv-primary" href="/?login=required&returnUrl=%2Freview-event">로그인하고 참여하기</a>}
  {!data&&!message&&<p role="status">이벤트 정보를 불러오는 중이에요.</p>}
  {data?.open&&<>
- <section className="rv-card"><h2>이벤트 참여 방법</h2><ol className="rv-steps">{["구매확정","초대장 발행","리뷰 작성·캡처","신청·이용권 지급"].map((s,i)=><li key={s}><span aria-hidden="true">{["🛍","✉","📷","🎁"][i]}</span><small>STEP {i+1}</small>{s}</li>)}</ol><p className="rv-muted">리뷰의 별점이나 긍정적인 내용은 심사 조건이 아니에요.</p></section>
+ <section className="rv-card"><h2>이벤트 참여 방법</h2><ol className="rv-steps">{["구매확정","초대장 발행","리뷰 작성·캡처","신청·이용권 지급"].map((s,i)=><li key={s}><span aria-hidden="true">{["🛍","✉","📷","🎁"][i]}</span><small>STEP {i+1}</small>{s}</li>)}</ol></section>
  <section className="rv-card"><h2>리뷰 이벤트 신청</h2>
  {purchases.length===0?<div className="rv-empty">현재 신청할 수 있는 구매 내역이 없어요.<br/>이미 신청한 주문은 아래 신청 내역에서 확인해 주세요.</div>:<form onSubmit={submit}>
  <label className="rv-label" htmlFor="rv-order">01. 구매 내역 선택</label><select id="rv-order" value={order} disabled={busy} onChange={e=>{setOrder(e.target.value);setFile(null);}}><option value="">구매 내역을 선택해 주세요</option>{purchases.map(x=><option key={x.product_order_id} value={x.product_order_id}>{date(x.paid_at)} · {x.snapshot?.name} · {eligible.has(x.product_order_id)?"신청 가능":"확인 필요"} · {x.product_order_id}</option>)}</select>
