@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { authenticateInquiry, inquiryJson as json } from "../../../../lib/inquiry-auth.js";
 import { inquiryUuid } from "../../../../lib/inquiry-attachments.js";
 import { publicReviews, readReviewSettings, recheckReviewPurchase, removeReviewEvidence, reviewAudience, reviewEvidenceUrl,
-  reviewFields, reviewOpen, reviewOrderId, reviewPhoto, reviewPublicClient, uploadReviewEvidence } from "../../../../lib/smartstore/reviews.js";
+  reviewFields, reviewRestricted, reviewPurchaseState, reviewEnded, reviewOpen, reviewOrderId, reviewPhoto, reviewPublicClient, uploadReviewEvidence } from "../../../../lib/smartstore/reviews.js";
 
 const terminalStatuses = "(CANCELED,RETURNED,CANCELED_BY_NOPAYMENT)";
-const purchaseFields = "product_order_id,order_id,channel_id,snapshot,paid_at,order_status,confirmed_at,refund_review_reason";
+const purchaseFields = "product_order_id,order_id,channel_id,snapshot,paid_at,order_status,confirmed_at,refund_review_reason,checked_at,claim_seen,claim_type,claim_status,refunded_at," +
+  "grant:credit_grants(source,user_id,refund_lock_id,credit_ledger(action,user_id))";
 const messages = {
   closed:"이벤트 신청 기간이 아니에요.", duplicate:"이 구매 건의 신청 내역이 이미 있어요.",
   limit:"신청 가능한 구매 건수를 모두 사용했어요.", ineligible:"구매확정·초대장 발행·환불 상태를 다시 확인해 주세요.",
@@ -45,7 +46,7 @@ export async function GET(request) {
     if (applications.error) throw Error("REVIEW_LIST");
     const settings = reviewAudience(user.id) ? await readReviewSettings(db) : null;
     const open = reviewOpen(settings);
-    if (!open) return json({open:false,applications:applications.data,orders:[],options:[]});
+    if (!open) return json({open:false,ended:reviewEnded(settings),applications:applications.data,orders:[],options:[]});
     const [orders,options] = await Promise.all([
       db.from("smartstore_orders").select(purchaseFields).eq("user_id",user.id).not("grant_id","is",null)
         .is("refunded_at",null).not("order_status","in",terminalStatuses)
@@ -53,7 +54,16 @@ export async function GET(request) {
       db.rpc("smartstore_review_options",{p_user:user.id}),
     ]);
     if (orders.error || options.error) throw Error("REVIEW_OPTIONS");
-    return json({open,settings,applications:applications.data,orders:orders.data,options:options.data});
+    const prior = new Map(applications.data.map(a => [a.product_order_id, a]));
+    const atLimit = settings.member_limit != null && prior.size >= settings.member_limit;
+    const excluded = new Set(orders.data.filter(reviewRestricted).map(o => o.product_order_id));
+    const available = options.data.filter(o => !excluded.has(o.product_order_id));
+    const eligible = new Set(available.map(o => o.product_order_id));
+    const list = orders.data.filter(o => !excluded.has(o.product_order_id)).map(o => ({
+      product_order_id:o.product_order_id, paid_at:o.paid_at, snapshot:o.snapshot,
+      state:reviewPurchaseState(o, user.id, eligible.has(o.product_order_id), prior.get(o.product_order_id), atLimit),
+    }));
+    return json({open,settings,applications:applications.data,orders:list,options:available});
   } catch { return json({error:"리뷰 이벤트 정보를 불러오지 못했어요."},503); }
 }
 
@@ -72,7 +82,7 @@ export async function POST(request) {
       .eq("product_order_id",id).eq("user_id",user.id).not("grant_id","is",null)
         .is("refunded_at",null).not("order_status","in",terminalStatuses).maybeSingle();
     if (error) throw Error("REVIEW_PURCHASE_READ");
-    if (!order) return json({error:messages.ineligible},409);
+    if (!order || reviewRestricted(order)) return json({error:messages.ineligible},409);
     if (params.has("refresh")) {
       const checkedAt = await recheckReviewPurchase(db,order);
       if (!checkedAt) return json({eligible:false});

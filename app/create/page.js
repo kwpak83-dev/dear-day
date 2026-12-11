@@ -31,7 +31,7 @@ import { matchesCompletedTemplate, findLegacyCompletedTemplate, completedTemplat
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { heroEditorPreviewDimensions, livePreviewPhoneScale } from "../../lib/invitation-preview-layout.mjs";
-import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
+import { getSupabaseBrowserClient, sessionFetch } from "../../lib/supabase/browser";
 import InvitationRenderer, { TEMPLATE_IDS } from "../../components/invitation/invitation-renderer";
 import TemplateScreenEffect from "../../components/invitation/template-screen-effect";
 import { resolveHeroPhotoSlotSamples, TEMPLATE_FONT_OPTIONS } from "../../lib/template-config";
@@ -587,7 +587,7 @@ export default function CreateInvitation() {
       const { data: { session } } = await supabase.auth.getSession();
       if (controller.signal.aborted) return;
       if (!session) return setSaveNotice("로그인 후 임시저장을 열 수 있어요.");
-      const response = await fetch(`/api/events?slug=${encodeURIComponent(slug)}`, { cache: "no-store", signal: controller.signal, headers: { Authorization: `Bearer ${session.access_token}` } });
+      const response = await sessionFetch(`/api/events?slug=${encodeURIComponent(slug)}`, { cache: "no-store", signal: controller.signal, headers: { Authorization: `Bearer ${session.access_token}` } });
       const result = await response.json().catch(() => ({}));
       if (controller.signal.aborted) return;
       if (!response.ok || !result.event) return setSaveNotice(result.error || "초대장을 찾지 못했어요.");
@@ -1595,7 +1595,7 @@ export default function CreateInvitation() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setLoginRequired(true); setSaveNotice("이 기기 임시 저장 완료 · 로그인 후 온라인 저장이 가능해요"); return allowLocalSuccess ? "local" : undefined; }
       const slug = eventSlug || `invite-${window.crypto.randomUUID()}`;
-      const response = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug, invitation: draftToSave, templateSelectionChanged: templateSelectionChanged.current }) });
+      const response = await sessionFetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug, invitation: draftToSave, templateSelectionChanged: templateSelectionChanged.current }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) return setSaveNotice(result.error || "저장에 실패했어요. 잠시 후 다시 시도해 주세요.");
       const savedStatus = result.status || "draft";
@@ -1699,6 +1699,20 @@ export default function CreateInvitation() {
       setStepSaving(false);
     }
   };
+  useEffect(() => {
+    const preserve = event => {
+      if (!eventReady) return;
+      if (galleryBusy || photoBusy.current) { event.preventDefault(); return; }
+      try {
+        window.localStorage.setItem("dear-day-draft", JSON.stringify(latestInvitation.current));
+        if (eventSlug) event.detail.searchParams.set("slug", eventSlug);
+        event.detail.searchParams.set("resume", "draft");
+        skipExitWarning.current = true;
+      } catch { event.preventDefault(); }
+    };
+    window.addEventListener("dearday:before-login", preserve);
+    return () => window.removeEventListener("dearday:before-login", preserve);
+  }, [eventReady, eventSlug, galleryBusy]);
   const continueAfterLogin = () => {
     window.localStorage.setItem("dear-day-draft", JSON.stringify(invitation));
     const query = new URLSearchParams(window.location.search);
@@ -1804,7 +1818,7 @@ export default function CreateInvitation() {
       const supabase = getSupabaseBrowserClient();
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return setFlowNotice("로그인 후 발행할 수 있어요.");
-      const response = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug, invitation: latestInvitation.current, publish: true }) });
+      const response = await sessionFetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug, invitation: latestInvitation.current, publish: true }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) return setFlowNotice(result.code === "NO_CREDITS" ? "이용권이 없어요. 초대장을 발행하려면 이용권 1개가 필요합니다." : result.missingFields?.length ? `${result.error} (${result.missingFields.join(", ")})` : result.error || "발행에 실패했어요.");
       setEventStatus("published");

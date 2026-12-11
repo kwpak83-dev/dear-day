@@ -12,6 +12,7 @@ async function context(request) {
   if (!token) return { error: "로그인이 필요합니다.", status: 401 };
   const client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: { user }, error } = await client.auth.getUser(token);
+  if (error && ![401,403].includes(error.status)) return { error: "인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.", status: 503 };
   if (error || !user) return { error: "로그인 정보가 만료되었습니다.", status: 401 };
   return { client, user };
 }

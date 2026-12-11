@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import {manuallyRefreshSmartstoreOrders,openSmartstorePurchase} from "../lib/smartstore-config";
-import {getSupabaseBrowserClient} from "../lib/supabase/browser";
+import { getSupabaseBrowserClient, sessionFetch } from "../lib/supabase/browser";
 
 export default function CreditBalance({variant="card", onPurchase = openSmartstorePurchase}){
  const [balance,setBalance]=useState(null),[grants,setGrants]=useState([]),[ledger,setLedger]=useState([]),[showHistory,setShowHistory]=useState(false);
@@ -13,7 +13,7 @@ export default function CreditBalance({variant="card", onPurchase = openSmartsto
    try{
     const client=getSupabaseBrowserClient();if(!client)return;
     const {data:{session}}=await client.auth.getSession();if(!session)return;
-    const response=await fetch("/api/credits",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
+    const response=await sessionFetch("/api/credits",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
     const data=await response.json().catch(()=>({}));
     if(alive&&response.ok){setBalance(data.balance);setGrants(data.grants||[]);setLedger(data.ledger||[]);}
    }catch{}

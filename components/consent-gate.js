@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getSupabaseBrowserClient } from "../lib/supabase/browser";
+import { getSupabaseBrowserClient, sessionFetch } from "../lib/supabase/browser";
 import DearDayLoading from "./dearday-loading";
 
 export default function ConsentGate({ children }) {
@@ -19,7 +19,7 @@ export default function ConsentGate({ children }) {
         return;
       }
       try {
-        const response = await fetch("/api/consent", { headers: { Authorization: "Bearer " + session.access_token }, cache: "no-store" });
+        const response = await sessionFetch("/api/consent", { headers: { Authorization: "Bearer " + session.access_token }, cache: "no-store" });
         if (!response.ok) {
           const details = await response.json().catch(() => ({}));
           throw new Error(`${details.error || "동의 상태를 확인하지 못했어요."} (HTTP ${response.status})`);

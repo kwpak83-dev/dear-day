@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getSupabaseBrowserClient } from "../lib/supabase/browser";
+import { getSupabaseBrowserClient, sessionFetch, signOutByUser } from "../lib/supabase/browser";
 import { DEFAULT_AUTH_RETURN_PATH, getSafeAuthReturnPath } from "../lib/auth-return-url";
 import DearDayLogo from "../components/dearday-logo";
 import BusinessFooter from "../components/business-footer";
@@ -132,8 +132,7 @@ export default function Home() {
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) { setAuthReady(true); return; }
-    const syncSession = (session) => setUser(session?.user || null);
-    supabase.auth.getSession().then(({ data }) => syncSession(data.session)).catch(() => setUser(null)).finally(() => setAuthReady(true));
+    const syncSession = (session) => { setUser(session?.user || null); setAuthReady(true); };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => syncSession(session));
     return () => subscription.unsubscribe();
   }, []);
@@ -147,7 +146,7 @@ export default function Home() {
         const supabase = getSupabaseBrowserClient();
         const { data: { session } } = await supabase.auth.getSession();
         if (!session || session.user.id !== user.id) return;
-        const response = await fetch("/api/admin/menu-access", { headers: { Authorization: "Bearer " + session.access_token }, cache: "no-store" });
+        const response = await sessionFetch("/api/admin/menu-access", { headers: { Authorization: "Bearer " + session.access_token }, cache: "no-store" });
         const result = response.ok ? await response.json() : null;
         if (active) setCanManageAdmin(result?.canManage === true);
       } catch { if (active) setCanManageAdmin(false); }
@@ -282,7 +281,7 @@ export default function Home() {
     setAuthLoading("naver");
     window.location.assign(`/api/auth/naver?returnUrl=${encodeURIComponent(returnPath)}`);
   };
-  const signOut = async () => { const supabase = getSupabaseBrowserClient(); if (supabase) await supabase.auth.signOut(); setUser(null); setMenuOpen(false); };
+  const signOut = async () => { const supabase = getSupabaseBrowserClient(); if (supabase) await signOutByUser(supabase); setUser(null); setMenuOpen(false); };
   const comingSoon = () => { setNotice("준비 중인 기능이에요."); window.setTimeout(() => setNotice(""), 2200); };
 
   return <main className="landing-v2">

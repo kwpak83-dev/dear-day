@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
+import { getSupabaseBrowserClient, sessionFetch } from "../../lib/supabase/browser";
 import { getInvitationTitle } from "../../lib/invitation-title";
 import ShareActions from "../../components/share-actions";
 import ReviewEventBanner from "../../components/review-event-banner";
@@ -90,7 +90,7 @@ export default function MyInvitations() {
       const supabase = getSupabaseBrowserClient();
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setLoginRequired(true); return setNotice("로그인 후 저장한 초대장을 볼 수 있어요."); }
-      const response = await fetch("/api/events", { headers: { Authorization: `Bearer ${session.access_token}` } });
+      const response = await sessionFetch("/api/events", { headers: { Authorization: `Bearer ${session.access_token}` } });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { if (response.status === 401) setLoginRequired(true); return setNotice(result.error || "초대장을 불러오지 못했어요."); }
       const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -115,7 +115,7 @@ export default function MyInvitations() {
         setLoginRequired(true);
         throw new Error("로그인이 만료되었어요. 다시 로그인해 주세요.");
       }
-      const response = await fetch(`/api/events?slug=${encodeURIComponent(deleteTarget.slug)}`, {
+      const response = await sessionFetch(`/api/events?slug=${encodeURIComponent(deleteTarget.slug)}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
@@ -144,7 +144,7 @@ export default function MyInvitations() {
       const supabase = getSupabaseBrowserClient();
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setLoginRequired(true); throw new Error("로그인이 만료되었어요. 다시 로그인해 주세요."); }
-      const response = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug: publicationTarget.slug, action }) });
+      const response = await sessionFetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug: publicationTarget.slug, action }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { if (response.status === 401) setLoginRequired(true); throw new Error(result.error || (action === "suspend" ? "초대장 발행을 중지하지 못했어요." : "초대장을 다시 발행하지 못했어요.")); }
       setEvents((current) => current.map((event) => event.slug === publicationTarget.slug ? { ...event, status: result.status } : event));
