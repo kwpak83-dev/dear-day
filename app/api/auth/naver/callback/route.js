@@ -1,3 +1,4 @@
+import { smartstoreAllowed } from "../../../../../lib/smartstore/audience";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSafeAuthReturnPath } from "../../../../../lib/auth-return-url";
@@ -102,7 +103,7 @@ export async function GET(request) {
   if (updateError) return failure(request, "profile-sync");
 
   if (process.env.SMARTSTORE_IDENTITY_ENABLED === "true" &&
-      (process.env.DEARDAY_SMARTSTORE_TEST_USER_IDS || "").split(",").map(id => id.trim()).includes(linkData.user.id)) {
+      smartstoreAllowed(linkData.user.id)) {
     try {
       await recordNaverRecipient(supabase, linkData.user.id, naverProfile);
     } catch {
