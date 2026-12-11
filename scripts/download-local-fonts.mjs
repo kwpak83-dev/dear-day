@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 
 const root = process.cwd();
 const source = await fs.readFile(path.join(root, "lib/hero-fonts.js"), "utf8");
+const latinFamilies = new Set([...source.matchAll(/latinCss: "\/fonts\/([a-z0-9]+)\/font\.css"/g)].map(match => match[1]));
 const families = [...new Set([...source.matchAll(/family: '"([^"]+)"/g)].map((match) => match[1]))];
 const heroUrl = source.match(/export const HERO_FONT_STYLESHEET = "([^"]+)"/)?.[1];
 if (!heroUrl) throw new Error("HERO_FONT_STYLESHEET not found");
@@ -39,6 +40,11 @@ async function fetchRequired(url) {
 const output = [];
 for (const family of families) {
   const slug = family.toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Keep the licensed Latin-only Regular assets instead of fetching all subsets.
+  if (latinFamilies.has(slug)) {
+    output.push({ family, slug, files: 1 });
+    continue;
+  }
   const cssUrl = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, "+")}${familyParams.get(family) ? ":" + familyParams.get(family) : ""}&display=swap`;
   const css = await (await fetchRequired(cssUrl)).text();
   const urls = [...new Set([...css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map(m => m[1]))];
