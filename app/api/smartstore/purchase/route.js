@@ -1,3 +1,4 @@
+import { smartstoreAllowed, publicSmartstore } from "../../../../lib/smartstore/audience";
 import { createClient } from "@supabase/supabase-js";
 import { productUrl } from "../../../../lib/smartstore/product-url";
 
@@ -9,7 +10,7 @@ async function purchase(request, record) {
   const catalog = process.env.SMARTSTORE_SYNC_ENABLED === "true";
   const allowedUsers = (process.env.DEARDAY_SMARTSTORE_TEST_USER_IDS || "").split(",").map(id => id.trim()).filter(Boolean);
   let url = productUrl(process.env.SMARTSTORE_PRODUCT_URL);
-  if ((!catalog && !url) || !allowedUsers.length) return response(404);
+  if ((!catalog && !url) || (!publicSmartstore() && !allowedUsers.length)) return response(404);
 
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") || "")?.[1];
   if (!token) return response(401);
@@ -20,7 +21,7 @@ async function purchase(request, record) {
   const auth = createClient(supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } }).auth;
   const { data, error } = await auth.getUser(token);
   if (error || !data?.user) return response(401);
-  if (!allowedUsers.includes(data.user.id)) return response(403);
+  if (!smartstoreAllowed(data.user.id)) return response(403);
   let ticket;
   if (catalog) {
     const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
