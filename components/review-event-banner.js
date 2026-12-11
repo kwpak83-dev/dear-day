@@ -34,7 +34,7 @@ export default function ReviewEventBanner({ placement, userId }) {
       <span className="event-copy"><small className="event-kicker">OPENING EVENT</small>
       {placement!=="home"&&<b>디어데이 오픈 기념 이벤트</b>}
       <strong>이용권 {event.settings.reward_quantity}개 추가 증정!</strong>
-      <span className="event-request">네이버 스마트스토어 포토리뷰 작성 후 이벤트에 참여해 주세요.</span></span>
+      <span className="event-request">네이버 스마트스토어 포토리뷰 작성 후 이벤트에 참여해 주세요.</span>{placement!=="home"&&<span className="event-usage">추가로 받은 이용권으로 돌잔치, 생일, 모임·행사, 부모님 칠순 등 또 다른 소중한 날을 준비해 보세요!</span>}</span>
       <span className="event-cta">참여하기 →</span>
     </a>
     <style jsx>{`
@@ -46,6 +46,7 @@ export default function ReviewEventBanner({ placement, userId }) {
       .event-copy b{font-size:13px}.event-copy strong{font-size:23px;color:#67429d;line-height:1.25}.home .event-copy strong{font-size:17px}
       .event-request{font-size:12px;line-height:1.45}.event-cta{font-size:13px;color:white;background:#7954b0;border-radius:999px;padding:8px 15px;white-space:nowrap;font-weight:700}
       @media(max-width:600px){.dd-event-banner{margin:0 auto 8px}.event-link{padding:10px;gap:8px}.event-gift{width:72px;height:66px}.home .event-gift{width:44px;height:44px}.event-copy strong{font-size:18px}.home .event-copy strong{font-size:15px}.event-request{font-size:11px}.event-cta{font-size:11px;padding:7px 9px}}
+      .event-usage{font-size:12px;color:#67429d;line-height:1.5}
       @media(max-width:600px){
         .account .event-link{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:6px 8px;padding:12px 14px}
         .account .event-copy{display:contents}
@@ -54,7 +55,7 @@ export default function ReviewEventBanner({ placement, userId }) {
         .account .event-copy strong{grid-column:1;grid-row:3;font-size:18px;letter-spacing:-.04em}
         .account .event-gift{grid-column:2;grid-row:1 / 4;width:76px;height:72px;justify-self:center}
         .account .event-request{grid-column:1 / -1;grid-row:4;font-size:12px;word-break:keep-all}
-        .account .event-cta{grid-column:1 / -1;grid-row:5;justify-self:end;padding:7px 16px}
+        .account .event-usage{grid-column:1 / -1;grid-row:5;font-size:11px}.account .event-cta{grid-column:1 / -1;grid-row:6;justify-self:end;padding:7px 16px}
       }
     `}</style>
   </aside>;
