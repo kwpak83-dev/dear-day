@@ -287,3 +287,54 @@ test("review decisions trust only verified super-admin sessions for self grant a
   assert.ok(decisions.every(d=>d.p_actor===member && d.p_allow_self===(d.p_id===own.id)));
   assert.equal(decisions.length,5);
 });
+
+test("manual review refresh reserves before commerce, returns remaining time and never bills blocked retries",async t=>{
+  const calls=fixture(t);
+  calls.purchases=[{product_order_id:"200",order_status:"DELIVERED",checked_at:new Date().toISOString()}];
+  const fallback=globalThis.fetch;
+  let charged=0, reservations=0;
+  t.mock.method(globalThis,"fetch",async(input,init)=>{
+    const req=new Request(input,init),url=new URL(req.url);
+    assert.equal(url.origin,process.env.NEXT_PUBLIC_SUPABASE_URL);
+    if(url.pathname==="/rest/v1/rpc/smartstore_reserve_review_refresh"){
+      reservations++;
+      assert.deepEqual(await req.json(),{p_user:member,p_order:"200"});
+      const row=calls.purchases[0];
+      const allowed=!(Date.parse(row.review_refresh_until)>Date.now());
+      if(allowed)row.review_refresh_until=new Date(Date.now()+30000).toISOString();
+      return Response.json({allowed,until:row.review_refresh_until});
+    }
+    if(url.pathname==="/rest/v1/rpc/smartstore_reserve_api_call"){
+      charged++;
+      return Response.json(true);
+    }
+    return fallback(req);
+  });
+  const source=new URL("../lib/smartstore/reviews.js",import.meta.url).href;
+  const hook=registerHooks({resolve(specifier,context,next){
+    if(context.parentURL?.includes("route.js?cooldown")&&specifier.endsWith("/smartstore/reviews.js")){
+      const code='export * from '+JSON.stringify(source)+'; export async function recheckReviewPurchase(db){await db.rpc("smartstore_reserve_api_call");return null}';
+      return {url:"data:text/javascript,"+encodeURIComponent(code),shortCircuit:true};
+    }
+    return next(specifier,context);
+  }});
+  let route;
+  try{route=await import("../app/api/smartstore/reviews/route.js?cooldown");}finally{hook.deregister();}
+  const post=()=>route.POST(request("reviews?refresh&order=200"));
+  const list=async()=> (await (await route.GET(request("reviews"))).json()).orders[0];
+  assert.equal((await list()).retryAfterMs,0);
+  const first=await post();
+  assert.equal(first.status,200);
+  assert.ok((await first.json()).retryAfterMs>0);
+  assert.equal(charged,1);
+  const again=await post();
+  assert.equal(again.status,429);
+  const ms=(await again.json()).retryAfterMs;
+  assert.ok(ms>0 && ms<=30000);
+  assert.ok((await list()).retryAfterMs>0);
+  assert.equal(charged,1);
+  calls.purchases[0].review_refresh_until=new Date(Date.now()-1).toISOString();
+  assert.equal((await post()).status,200);
+  assert.equal(charged,2);
+  assert.equal(reservations,3);
+});

@@ -556,7 +556,19 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     async function confirmPurchase(id) {
       await sql(`update smartstore_orders set order_status='PURCHASE_DECIDED',confirmed_at=clock_timestamp(),checked_at=clock_timestamp() where product_order_id='${id}';`);
     }
+    await sql("set role fixture_migration; "+migration("202612110004_review_refresh_cooldown.sql")+"; reset role;");
     await reviewPurchase("400");
+    const reserveReview=(id,who=reviewer)=>"select smartstore_reserve_review_refresh('"+who+"','"+id+"')->>'allowed';";
+    assert.equal(await sql(reserveReview("400",other)),"null");
+    assert.deepEqual((await Promise.all([session(reserveReview("400")),session(reserveReview("400"))])).sort(),["false","true"]);
+    const deadline400=()=>sql("select review_refresh_until::text from smartstore_orders where product_order_id='400'");
+    const deadline=await deadline400();
+    assert.equal(await sql("select review_refresh_until-clock_timestamp() between interval '20 seconds' and interval '30 seconds' from smartstore_orders where product_order_id='400'"),"t");
+    assert.equal(await sql(reserveReview("400")),"false");
+    assert.equal(await deadline400(),deadline);
+    await sql("update smartstore_orders set review_refresh_until=now()-interval '1 second' where product_order_id='400'");
+    assert.equal(await sql(reserveReview("400")),"true");
+    assert.equal(await sql("select has_function_privilege('authenticated','public.smartstore_reserve_review_refresh(uuid,text)','execute'),has_function_privilege('anon','public.smartstore_reserve_review_refresh(uuid,text)','execute'),has_function_privilege('service_role','public.smartstore_reserve_review_refresh(uuid,text)','execute')"),"f|f|t");
     const proof=randomUUID(), nextProof=randomUUID();
     assert.equal(await sql(submitReview("400",proof)),"closed");
     await sql(`update smartstore_review_settings set enabled=true,starts_on=(now() at time zone 'Asia/Seoul')::date+1,
@@ -572,6 +584,7 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     assert.equal(await sql(decideReview("400",proof,"grant",reviewer)),"self_review");
     assert.equal(await sql(decideReview("400",proof,"reject")),"rejected");
     await reviewPurchase("401");
+    assert.equal(await sql(reserveReview("401")),"true");
     await confirmPurchase("401");
     assert.equal(await sql(submitReview("401",randomUUID())),"limit");
     await reviewPurchase("402",false);

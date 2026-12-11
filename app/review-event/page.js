@@ -15,7 +15,31 @@ export default function ReviewEventPage(){
  const [data,setData]=useState(null),[order,setOrder]=useState(""),[message,setMessage]=useState(""),[login,setLogin]=useState(false),[busy,setBusy]=useState(false),[file,setFile]=useState(null),[preview,setPreview]=useState(""),[proof,setProof]=useState(null),[error,setError]=useState(false);
  const checking=useRef(false);
  const [check,setCheck]=useState("");
- async function load(){const next=await inquiryRequest(endpoint);setData(next);setLogin(false);return next;}
+ const [deadlines,setDeadlines]=useState({});
+ const [now,setNow]=useState(Date.now);
+ const until=deadlines[order]||0;
+ const seconds=Math.max(0,Math.ceil((until-now)/1000));
+ useEffect(()=>{
+   if(!seconds)return;
+   const timer=setTimeout(()=>setNow(Date.now()),Math.max(1,until-Date.now()-(seconds-1)*1000));
+   return ()=>clearTimeout(timer);
+ },[until,seconds,now]);
+ function syncWait(id,ms){
+   if(!Number.isFinite(ms))return;
+   const time=Date.now();
+   setNow(time);
+   setDeadlines(prev=>({...prev,[id]:time+ms}));
+ }
+ async function load(){
+   const next=await inquiryRequest(endpoint);
+   const time=Date.now();
+   const waits={};
+   for(const item of [...(next.options||[]),...(next.orders||[])]){
+     if(item.retryAfterMs>0)waits[item.product_order_id]=time+item.retryAfterMs;
+   }
+   setNow(time);setDeadlines(waits);
+   setData(next);setLogin(false);return next;
+ }
  useEffect(()=>{void load().catch(e=>{setLogin(e.status===401);setError(true);setMessage(e.message);});},[]);
  useEffect(()=>{if(!file){setPreview("");return;}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
  async function run(work){setBusy(true);setMessage("");setError(false);try{await work();}catch(e){setLogin(e.status===401);setError(true);setMessage(e.message);}finally{setBusy(false);}}
@@ -26,13 +50,18 @@ export default function ReviewEventPage(){
  const status=selected?.state || "unknown";
  const canApply=eligible.has(order)&&status==="eligible"&&check!=="failed"&&check!=="loading";
  async function refresh(){
-   if(!selected || busy || checking.current)return;
+   if(!selected || busy || checking.current || until>Date.now())return;
    checking.current=true;
    setBusy(true);setCheck("loading");setMessage("");setError(false);
    try{
      let result;
      try{result=await inquiryRequest(endpoint+"?refresh&order="+encodeURIComponent(order),{method:"POST"});}
-     catch(e){if(e.status!==409)throw e;}
+     catch(e){
+       syncWait(order,e.retryAfterMs);
+       if(e.status===429 && Number.isFinite(e.retryAfterMs)){setCheck("done");return;}
+       if(e.status!==409)throw e;
+     }
+     syncWait(order,result?.retryAfterMs);
      const next=await load();
      const present=next.orders.some(x=>x.product_order_id===order)||next.options.some(x=>x.product_order_id===order);
      if(!next.open||!present){
@@ -56,7 +85,7 @@ export default function ReviewEventPage(){
  <section className="rv-card"><h2>리뷰 이벤트 신청</h2>
  {check==="restricted"&&<p className="rv-notice" role="status">{limited}</p>}
  {purchases.length===0?<div className="rv-empty">현재 신청할 수 있는 구매 내역이 없어요.<br/>이미 신청한 주문은 아래 신청 내역에서 확인해 주세요.</div>:<form onSubmit={submit}>
- <label className="rv-label" htmlFor="rv-order">01. 구매 내역 선택</label><select id="rv-order" value={order} disabled={busy} onChange={e=>{setOrder(e.target.value);setFile(null);setCheck("");setMessage("");setError(false);}}><option value="">구매 내역을 선택해 주세요</option>{purchases.map(x=><option key={x.product_order_id} value={x.product_order_id}>{states[x.state]||states.unknown} · #{x.product_order_id.slice(-6)}</option>)}</select>
+ <label className="rv-label" htmlFor="rv-order">01. 구매 내역 선택</label><select id="rv-order" value={order} disabled={busy} onChange={e=>{setNow(Date.now());setOrder(e.target.value);setFile(null);setCheck("");setMessage("");setError(false);}}><option value="">구매 내역을 선택해 주세요</option>{purchases.map(x=><option key={x.product_order_id} value={x.product_order_id}>{states[x.state]||states.unknown} · #{x.product_order_id.slice(-6)}</option>)}</select>
  {selected&&<div className="rv-order" aria-live="polite" aria-busy={check==="loading"}>
    <div><b>{selected.snapshot?.name}</b><p>{date(selected.paid_at)} · {selected.product_order_id}</p>
      <span className={"rv-badge "+(canApply?"rv-ok":"")}>{check==="failed"?states.unknown:states[status]}</span>
@@ -77,8 +106,8 @@ export default function ReviewEventPage(){
       {status==="limit"&&<p>리뷰 이벤트 참여 가능 횟수를 모두 사용하셨어요.</p>}
       {status==="unknown"&&<p>구매 상태를 확인해 주세요.</p>}
     </div>}
-   <button type="button" className="rv-secondary rv-check" disabled={busy} onClick={refresh}>
-     {check==="loading"?<><span className="rv-spinner" aria-hidden="true"/>구매 상태 확인 중...</>:check?"구매 상태 다시 확인":"구매 상태 확인"}
+   <button type="button" className="rv-secondary rv-check" disabled={busy||seconds>0} onClick={refresh}>
+     {check==="loading"?<><span className="rv-spinner" aria-hidden="true"/>구매 상태 확인 중...</>:seconds>0?"구매 상태 다시 확인 ("+seconds+"초)":check||until?"구매 상태 다시 확인":"구매 상태 확인"}
    </button>
  </div>}
  {canApply&&<><label className="rv-label" htmlFor="rv-file">02. 리뷰 캡처 첨부</label><div className="rv-upload">{!preview&&<span className="rv-upload-icon" aria-hidden="true">＋</span>}{preview&&<img src={preview} alt="첨부 이미지 미리보기"/>}<input key={file?"selected":"empty"} id="rv-file" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)setFile(f);}}/><label className="rv-secondary" htmlFor="rv-file">{file?"이미지 교체":"이미지 첨부하기"}</label>{file&&<><span className="rv-filename">{file.name}</span><button type="button" className="rv-secondary" disabled={busy} onClick={()=>setFile(null)}>삭제</button></>}<p className="rv-muted">JPG, PNG, WebP · 5MB 이하</p></div><p className="rv-muted">다른 사람의 사진, 전화번호, 주소 등 불필요한 개인정보는 가려 주세요.</p><button className="rv-primary" type="submit" disabled={busy||!file}>{busy?"처리 중…":"리뷰 이벤트 신청하기"}</button></>}
@@ -93,7 +122,8 @@ export default function ReviewEventPage(){
  .rv-gift{font-size:42px;margin:10px auto 0}.rv-hero{padding:26px 16px;background:linear-gradient(135deg,#f3e5df,#fbf5ed)}.rv-steps span{width:46px;height:46px;font-size:22px;color:#7954b0}.rv-steps small{font-size:10px;color:#7954b0;letter-spacing:.08em}.rv-reward{background:#f5f0fc;padding:12px;border-radius:8px}.rv-upload-icon{font-size:30px;color:#7954b0;line-height:1}.rv-history{padding:18px}.rv-card{box-shadow:0 4px 18px #4232540a}@media(max-width:480px){.rv-steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.rv-steps li{font-size:11px;word-break:keep-all}.rv-steps span{width:38px;height:38px;font-size:19px}.rv-bottom{flex-direction:row;flex-wrap:nowrap;gap:8px}.rv-bottom>*{width:auto;font-size:13px;padding:10px 6px}}
  .rv-hero{display:flex;align-items:center;gap:12px;text-align:left;padding:18px 20px;background:linear-gradient(110deg,#ede7fa,#e3d7f7);border-color:#e3d7f7}.rv-hero-copy{flex:1;min-width:0}.rv-kicker,.rv-period{display:inline-block;background:white;color:#7954b0;border-radius:999px;padding:3px 11px;font-size:11px;letter-spacing:0}.rv-hero h1{font-size:18px;margin:5px 0 2px}.rv-hero strong{font-size:clamp(20px,4vw,28px);line-height:1.3;color:#67429d}.rv-hero p{margin:4px 0;font-size:12px;color:#51416c}.rv-gift{width:125px;height:110px;flex-shrink:0;margin:0}.rv-step-note{text-align:center;background:#f5f0fc;color:#67429d;border-radius:8px;padding:9px;font-size:13px}.rv-primary{border-radius:12px}.rv-upload{border-color:#c5b2e3;background:#faf8fe}@media(max-width:480px){.rv-hero{padding:12px;gap:6px}.rv-gift{width:86px;height:80px}.rv-hero h1{font-size:15px}.rv-period{font-size:10px;padding:3px 7px}.rv-hero strong{font-size:20px}}
  .rv-review-request{background:#faf7ff;border:1px solid #e8e0f0;border-radius:12px;padding:14px 12px;text-align:center;margin:12px 0;color:#51416c}.rv-review-request h2{font-size:17px}.rv-stars{color:#b88a32;font-size:24px;line-height:1.3;margin-bottom:5px}.rv-review-request p{font-size:14px;margin:5px 0}.rv-review-request small{display:block;color:#7954b0;font-size:12px;line-height:1.5}
- .rv-result{width:100%;border-top:1px solid #e6ddf0;padding-top:13px}.rv-result h3{font-size:18px}.rv-order .rv-result p,.rv-order p.rv-result{font-size:15px;line-height:1.6}.rv-result ul{list-style:none;padding:0;margin:12px 0;color:#327157;font-weight:600}.rv-result li:last-child{color:#805b36}.rv-result a,.rv-order .rv-check{width:100%}.rv-result a{margin-top:5px}.rv-order .rv-check{background:#69419e;color:white;border-color:#69419e;gap:8px}.rv-spinner{border:2px solid #ded5e9;border-top-color:#69419e;width:18px;height:18px;border-radius:50%;animation:rv-spin .8s linear infinite}@keyframes rv-spin{to{transform:rotate(360deg)}}
+ .rv-result{width:100%;border-top:1px solid #e6ddf0;padding-top:13px}.rv-result h3{font-size:18px}.rv-order .rv-result p,.rv-order p.rv-result{font-size:15px;line-height:1.6}.rv-result ul{list-style:none;padding:0;margin:12px 0;color:#327157;font-weight:600}.rv-result li:last-child{color:#805b36}.rv-result a,.rv-order .rv-check{width:100%}
+ .dd-review .rv-check:disabled{background:#eeeef0;border-color:#dddde1;color:#595961;cursor:not-allowed}.rv-result a{margin-top:5px}.rv-order .rv-check{background:#69419e;color:white;border-color:#69419e;gap:8px}.rv-spinner{border:2px solid #ded5e9;border-top-color:#69419e;width:18px;height:18px;border-radius:50%;animation:rv-spin .8s linear infinite}@keyframes rv-spin{to{transform:rotate(360deg)}}
  .rv-usage{display:flex;align-items:flex-start;gap:8px;background:#f8f5fd;border:1px solid #ede7fa;border-radius:8px;padding:10px 12px;color:#67429d;font-size:13px;line-height:1.5}.rv-usage svg{flex-shrink:0;margin-top:1px}
  `}</style></div></MyPageLayout>;
 }
