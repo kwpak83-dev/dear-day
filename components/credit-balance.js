@@ -24,6 +24,17 @@ export default function CreditBalance({variant="card", onPurchase = openSmartsto
   window.addEventListener("dearday:smartstore-refresh",load);
   return()=>{alive=false;window.removeEventListener("dearday:smartstore-refresh",load);window.removeEventListener("dearday:smartstore-purchase",updatePurchase);};
  },[]);
+ const grantById=new Map(grants.map(g=>[g.id,g]));
+ const historyLabel=item=>{
+  const grant=grantById.get(item.grant_id);
+  if(item.action==="grant"){
+   if(grant?.source==="smartstore")return ["🛍","스마트스토어 구매","#507b58","#e8f1e8"];
+   if(grant?.source==="promotion")return ["🎁",grant.reason==="리뷰 이벤트"?"리뷰 이벤트 지급":"이벤트 지급","#a35f6d","#f6e7e9"];
+   if(grant?.source==="admin")return ["🎟","관리자 지급","#82766d","#f3f0eb"];
+  }
+  return [""+({spend:"✉",revoke:"↩",expire:"◷",adjust:"↔"}[item.action]||"🎟"),({grant:"이용권 지급",spend:"초대장 발행",revoke:item.refundRecovery?"환불로 인한 회수":"관리자 회수",expire:"이용권 만료",adjust:"이용권 정정"})[item.action]||"이용권 내역","#82766d","#f3f0eb"];
+ };
+ const historyDate=value=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(value)).replace(/-/g,".");
  const total=grants.reduce((sum,g)=>sum+g.quantity,0);
  const value=balance===null?"조회 중":balance+" / "+total+"개";
  if(variant==="menu")return <div className="dd-credit-menu-card" style={{background:"#f4f0eb",borderRadius:9,padding:"10px 12px",marginBottom:6,color:"#493e37"}}>
@@ -51,7 +62,14 @@ export default function CreditBalance({variant="card", onPurchase = openSmartsto
   <button type="button" onClick={()=>setShowHistory(v=>!v)} aria-expanded={showHistory} style={{display:"flex",width:"100%",alignItems:"center",justifyContent:"space-between",padding:"12px 0 0",border:0,borderTop:"1px solid #eee9e4",background:"transparent",color:"#5c4b40",fontSize:13,cursor:"pointer"}}>
    <span>이용권 지급·사용·회수 내역 확인</span><span aria-hidden="true">{showHistory?"⌃":"›"}</span>
   </button>
-  {showHistory&&<div style={{marginTop:12,maxHeight:260,overflowY:"auto"}}>{ledger.length===0?<p style={{fontSize:13}}>이용권 내역이 없습니다.</p>:ledger.map(item=><div key={item.id} style={{fontSize:13,padding:"9px 0",borderBottom:"1px solid #f0ece8",display:"flex",justifyContent:"space-between",gap:8}}><span>{new Date(item.created_at).toLocaleString("ko-KR")} · {({grant:"지급",spend:"사용",revoke:"회수",expire:"만료",adjust:"정정"})[item.action]||item.action}</span><strong>{item.amount>0?"+":""}{item.amount}개</strong></div>)}</div>}
+  {showHistory&&<div style={{marginTop:12,maxHeight:360,overflowY:"auto"}}>{ledger.length===0?<p style={{fontSize:13}}>이용권 내역이 없습니다.</p>:ledger.map(item=>{
+   const [icon,label,color,background]=historyLabel(item);
+   return <div key={item.id} style={{padding:"10px 0",borderBottom:"1px solid #f0ece8",display:"flex",alignItems:"center",gap:10}}>
+    <span aria-hidden="true" style={{width:34,height:34,flexShrink:0,display:"grid",placeItems:"center",borderRadius:8,background,color,fontSize:17}}>{icon}</span>
+    <div style={{flex:1,minWidth:0}}><div style={{fontSize:13,fontWeight:600,color:"#59483a",wordBreak:"keep-all"}}>{label}</div><div style={{fontSize:11,color:"#8b8178",marginTop:3}}>{historyDate(item.created_at)}</div></div>
+    <strong style={{fontSize:14,whiteSpace:"nowrap",color:item.amount>0?"#507b58":"#59483a"}}>{item.amount>0?"+":""}{item.amount}개</strong>
+   </div>;
+  })}</div>}
   <button type="button" onClick={openSmartstorePurchase} style={{marginTop:16,width:"100%",minHeight:60,padding:"11px 14px",display:"flex",alignItems:"center",justifyContent:"center",gap:12,borderRadius:12,border:"1px solid #c7c7c7",background:"#fff",color:"#292929",fontSize:14,fontWeight:700,boxShadow:"0 5px 12px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.06)",cursor:"pointer"}}><img src="/naver-smartstore-icon.svg" alt="" width="37" height="19" style={{width:37,height:19,objectFit:"contain",flexShrink:0}}/><span style={{display:"flex",flexDirection:"column",alignItems:"flex-start",gap:3,textAlign:"left"}}><span style={{fontSize:"clamp(10px,2.9vw,12px)",letterSpacing:"-.045em",whiteSpace:"nowrap"}}>스마트스토어에서 이용권 구매하기</span></span><span aria-hidden="true" style={{marginLeft:"auto",color:"#999",fontSize:19}}>›</span></button>
   </>}
  </section>;
