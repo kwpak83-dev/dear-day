@@ -186,4 +186,3 @@ revoke all on function public.smartstore_begin_sync(uuid),public.smartstore_fini
 grant execute on function public.smartstore_begin_sync(uuid),public.smartstore_finish_sync(uuid,timestamptz),
  public.smartstore_observe_order(jsonb),public.smartstore_reconcile_recipient(uuid),
  public.smartstore_approve_order(text,uuid,uuid,timestamptz),public.smartstore_grant_order(text,uuid,timestamptz) to service_role;
-

@@ -154,7 +154,7 @@ export default function ReviewEventsAdmin() {
                   finally {await load();}
                 });
               }}>{image.deleted_at?"삭제 재시도":"삭제"}</button>}
-              
+
             </div>)}</td>
             <td>{labels[item.status]} · {item.reward_quantity}개 · {item.validity_days}일<br/>
               {item.reviewed_at&&<>{date(item.reviewed_at)} · {item.reviewed_by?.slice(0,8)}</>}

@@ -815,7 +815,7 @@ test("administrator page: actual JSX with isolated product and order endpoints",
     });
     await page.goto("http://fixture.local/");
     await page.addScriptTag({content:bundle.outputFiles[0].text});
-    await page.getByRole("button",{name:"Fixture 상품 · 활성"}).click();
+    await page.getByRole("button",{name:/Fixture 상품.*· 활성/}).click();
     assert.equal(await page.getByLabel("원상품번호").inputValue(),"400");
     assert.equal(await page.getByLabel("채널상품번호").inputValue(),"300");
     await page.getByLabel("행사 유형").selectOption("gathering");
@@ -828,6 +828,7 @@ test("administrator page: actual JSX with isolated product and order endpoints",
     assert.equal(update.purchase_url,product.purchase_url);
     await page.getByRole("button",{name:"상품 추가"}).click();
     assert.equal(await page.getByLabel("채널상품번호").inputValue(),"");
+    await page.getByRole("dialog",{name:"상품 설정"}).getByRole("button",{name:/닫기/}).click();
     await page.getByLabel("주문번호 또는 상품주문번호").fill("800");
     await page.getByLabel("처리 상태").selectOption("pending");
     await page.getByRole("button",{name:"검색"}).click();
@@ -856,7 +857,7 @@ test("administrator page: actual JSX with isolated product and order endpoints",
     await page.getByRole("button",{name:"환불 실패·철회 확인 및 해제"}).click();
     await page.getByRole("button",{name:"환불 전 사용 잠금"}).click();
     await page.getByRole("button",{name:"환불 확인 및 회수"}).click();
-    await page.getByText(/환불 회수 완료/).waitFor();
+    await page.getByText("환불 회수 완료",{exact:true}).waitFor();
     assert.deepEqual(requests.filter(r=>r.action?.startsWith("refund_")).map(r=>[r.action,r.id]),
       [["refund_lock","800"],["refund_unlock","800"],["refund_lock","800"],["refund_settle","800"]]);
   } finally { await browser.close(); }
@@ -886,9 +887,15 @@ test("review pages: applicant history stays visible and the admin shows mixed bu
   const bundle=await esbuild.build({
     stdin:{contents:'import React from "react"; import {createRoot} from "react-dom/client"; import Admin from "./app/admin/review-events/page.js"; import Customer from "./app/review-event/page.js"; createRoot(document.getElementById("root")).render(location.pathname==="/admin"?<Admin/>:<Customer/>);',
       loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,jsx:"automatic",loader:{".js":"jsx"},
+    outdir:"out",external:["/landing/*"],
     plugins:[{name:"review-auth-fixture",setup(build){
       build.onResolve({filter:/supabase\/browser$/},()=>({path:"fixture-auth",namespace:"fixture"}));
-      build.onLoad({filter:/fixture-auth/,namespace:"fixture"},()=>({contents:'export const getSupabaseBrowserClient=()=>({auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}});'}));
+      build.onLoad({filter:/fixture-auth/,namespace:"fixture"},()=>({contents:`
+        const client={auth:{
+          getSession:async()=>({data:{session:{access_token:"fixture"}}}),
+          onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
+        }};
+        export const getSupabaseBrowserClient=()=>client;`}));
     }}],
   });
   const browser=await chromium.launch({executablePath:chrome,headless:true});
@@ -905,10 +912,11 @@ test("review pages: applicant history stays visible and the admin shows mixed bu
       };
     });
     let bulk;
+    const css=bundle.outputFiles.find(file=>file.path.endsWith(".css")).text;
     await page.route("**/*",route=>{
       const request=route.request(),url=new URL(request.url());
       if(url.origin!=="http://fixture.local")return route.abort();
-      if(!url.pathname.startsWith("/api/"))return route.fulfill({contentType:"text/html",body:"<div id=root></div>"});
+      if(!url.pathname.startsWith("/api/"))return route.fulfill({contentType:"text/html",body:`<style>${css}</style><div id=root></div>`});
       assert.equal(request.headers().authorization,"Bearer fixture");
       if(url.pathname==="/api/smartstore/reviews")return route.fulfill({json:{open:false,applications:[applications[0]],orders:[],options:[]}});
       if(request.method()==="POST"){
@@ -917,16 +925,18 @@ test("review pages: applicant history stays visible and the admin shows mixed bu
       }
       return route.fulfill({json:{settings,applications,counts:{pending:2,granted:0,rejected:0}}});
     });
-    await page.goto("http://fixture.local/customer");
-    await page.addScriptTag({content:bundle.outputFiles[0].text});
+    const openReview=async path=>{
+      await page.goto("http://fixture.local/"+path);
+      await page.addScriptTag({content:bundle.outputFiles.find(file=>file.path.endsWith(".js")).text});
+    };
+    await openReview("customer");
     await page.getByText("현재 신규 신청을 받지 않아요.").waitFor();
     await page.getByRole("heading",{name:"내 신청 내역"}).waitFor();
     assert.equal(await page.getByRole("button",{name:"신청하기"}).count(),0);
-    await page.getByText(/Fixture 상품.*확인 대기/).waitFor();
+    await page.locator(".rv-history").filter({hasText:"Fixture 상품"}).getByText("확인 대기",{exact:true}).waitFor();
 
     await page.setViewportSize({width:1200,height:850});
-    await page.goto("http://fixture.local/admin");
-    await page.addScriptTag({content:bundle.outputFiles[0].text});
+    await openReview("admin");
     await page.getByLabel("현재 목록 전체 선택").check();
     const pay=page.getByRole("button",{name:"선택 2건 · 이용권 2개 일괄 지급"});
     assert.equal(await pay.isEnabled(),false);

@@ -85,4 +85,3 @@ begin
 end $$;
 revoke all on function public.smartstore_manage_refund(text,uuid,text,uuid,timestamptz,jsonb) from public,anon,authenticated;
 grant execute on function public.smartstore_manage_refund(text,uuid,text,uuid,timestamptz,jsonb) to service_role;
-

@@ -83,4 +83,3 @@ node --env-file=.env.local scripts/smartstore-diagnostics.mjs order --id "<상�
 | 5차 | PGlite/격리 PostgreSQL 통합, 권한 및 동시성 회귀, 실제 결제·발행·환불, PC·Android·iOS 복귀, 승인 후 배포 준비 |
 
 기존 지급 묶음/원장/감사와 발행 RPC를 재사용한다. 주문·리뷰 전용 트랜잭션에서 주문 식별자에 대한 DB 유일성, 지급 출처 및 환불 대상 묶음 연결을 추가하고 관리자 수동 지급 RPC에 외부 주문을 억지로 끼워 넣지 않는다. DEV와 MAIN이 공유하는 운영 DB에서는 가상 주문·지급 검증을 실행하지 않는다.
-

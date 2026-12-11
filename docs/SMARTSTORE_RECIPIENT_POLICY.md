@@ -41,4 +41,3 @@
 4. 네이버 선물 주문에서 수신자가 확정되거나 변경될 때의 필드·마스킹·취소 규칙을 추가 검증한다. 지급 조건 충족을 입증할 수 없는 주문은 자동 처리하지 않는다.
 
 [스마트스토어 배송 없음 안내](https://help.sell.smartstore.naver.com/faq/content.help?faqId=3937) · [네이버 API 이용약관](https://developers.naver.com/products/terms/) · [상품 주문 정보 구조체](https://apicenter.commerce.naver.com/docs/commerce-api/current/schemas/%EC%83%81%ED%92%88-%EC%A3%BC%EB%AC%B8-%EC%A0%95%EB%B3%B4-%EA%B5%AC%EC%A1%B0%EC%B2%B4)
-

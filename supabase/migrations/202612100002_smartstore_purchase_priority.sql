@@ -131,4 +131,3 @@ revoke all on function public.smartstore_open_purchase(uuid,text),public.smartst
 grant execute on function public.smartstore_open_purchase(uuid,text),public.smartstore_begin_priority(uuid,uuid,uuid),
  public.smartstore_reserve_api_call(integer,integer,boolean),public.smartstore_begin_scheduled(uuid),
  public.smartstore_begin_discovery(uuid,uuid) to service_role;
-

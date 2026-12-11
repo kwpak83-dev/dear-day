@@ -82,4 +82,3 @@ async function handle(request, refresh) {
 
 export const GET = request => handle(request, false);
 export const POST = request => handle(request, true);
-

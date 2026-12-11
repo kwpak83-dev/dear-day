@@ -20,4 +20,3 @@ export default function SmartstoreLoginSync() {
   }, []);
   return null;
 }
-

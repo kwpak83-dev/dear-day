@@ -191,4 +191,3 @@ revoke all on function public.smartstore_record_recipient(uuid,text,text),public
  public.smartstore_grant_recipient_order(text,uuid,timestamptz) from public,anon,authenticated;
 grant execute on function public.smartstore_record_recipient(uuid,text,text),public.smartstore_observe_recipient_order(jsonb),
  public.smartstore_grant_recipient_order(text,uuid,timestamptz) to service_role;
-

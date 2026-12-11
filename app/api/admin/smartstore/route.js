@@ -97,4 +97,3 @@ export async function POST(request) {
     return json(await grantApprovedOrder(auth.db, order));
   } catch { return json({ error: "스마트스토어 요청에 실패했어요. 잠시 후 다시 시도해 주세요." }, 503); }
 }
-

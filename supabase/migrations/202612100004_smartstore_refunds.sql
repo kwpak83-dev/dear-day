@@ -139,4 +139,3 @@ begin
  values(p_user,v_grant.id,v_event.id,'spend',-1,'first publication','publish:'||v_event.id);
  return jsonb_build_object('status','published','revision',v_updated);
 end $$;
-

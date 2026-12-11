@@ -38,4 +38,3 @@
 - 실거래의 수신자 검증 수준, 부분 취소·환불 후 최신 상세 응답, 실환경 RLS·정책 적용 상태, iOS Safari·Android 앱 전환은 별도 검증한다. 격리 Chromium 검증은 브라우저와 모의 API 사이 흐름이며 실제 결제나 운영 이용권 지급을 수행하지 않는다.
 
 [네이버 변경 상품주문 API](https://apicenter.commerce.naver.com/docs/commerce-api/current/seller-get-last-changed-status-pay-order-seller) · [네이버 상품주문 상세 API](https://apicenter.commerce.naver.com/docs/commerce-api/current/seller-get-product-orders-pay-order-seller)
-
