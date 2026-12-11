@@ -74,7 +74,7 @@ async function handle(request, refresh) {
     return json({ enabled: true, pending: pending.count > 0, purchaseConfirmed, resumeTicket, resumeRecipient, sync, orders: orders.data.map(order => {
       const grant = byId.get(order.grant_id);
       return { name: order.snapshot.name, amount: order.snapshot.paidAmount, purchasedAt: order.paid_at,
-        granted: grant?.quantity, used: spends.data.filter(row => row.grant_id === order.grant_id)
+        granted: grant?.quantity, remaining: grant?.remaining, used: spends.data.filter(row => row.grant_id === order.grant_id)
           .reduce((sum, row) => sum - row.amount, 0), expiresAt: grant?.expires_at, status: order.order_status, refunded: Boolean(order.refunded_at), refundLocked: Boolean(grant?.refund_lock_id) };
     }) });
   } catch { return json({ error: "구매 내역을 불러오지 못했어요." }, 503); }
