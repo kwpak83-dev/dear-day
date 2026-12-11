@@ -7,6 +7,7 @@ import { publicReviews, readReviewSettings, recheckReviewPurchase, removeReviewE
 const terminalStatuses = "(CANCELED,RETURNED,CANCELED_BY_NOPAYMENT)";
 const purchaseFields = "product_order_id,order_id,channel_id,snapshot,paid_at,order_status,confirmed_at,refund_review_reason,checked_at,claim_seen,claim_type,claim_status,refunded_at," +
   "grant:credit_grants(source,user_id,refund_lock_id,credit_ledger(action,user_id))";
+const remainingMs = until => until ? Math.max(0, Date.parse(until) - Date.now()) : 0;
 const messages = {
   closed:"이벤트 신청 기간이 아니에요.", duplicate:"이 구매 건의 신청 내역이 이미 있어요.",
   limit:"신청 가능한 구매 건수를 모두 사용했어요.", ineligible:"구매확정·초대장 발행·환불 상태를 다시 확인해 주세요.",
@@ -48,7 +49,7 @@ export async function GET(request) {
     const open = reviewOpen(settings);
     if (!open) return json({open:false,ended:reviewEnded(settings),applications:applications.data,orders:[],options:[]});
     const [orders,options] = await Promise.all([
-      db.from("smartstore_orders").select(purchaseFields).eq("user_id",user.id).not("grant_id","is",null)
+      db.from("smartstore_orders").select(purchaseFields+",review_refresh_until").eq("user_id",user.id).not("grant_id","is",null)
         .is("refunded_at",null).not("order_status","in",terminalStatuses)
         .order("paid_at",{ascending:false}).limit(100),
       db.rpc("smartstore_review_options",{p_user:user.id}),
@@ -59,8 +60,19 @@ export async function GET(request) {
     const excluded = new Set(orders.data.filter(reviewRestricted).map(o => o.product_order_id));
     const available = options.data.filter(o => !excluded.has(o.product_order_id));
     const eligible = new Set(available.map(o => o.product_order_id));
+    // Eligible older purchases can fall outside the latest 100 orders.
+    const known = new Set(orders.data.map(o => o.product_order_id));
+    const older = available.filter(o => !known.has(o.product_order_id));
+    if (older.length) {
+      const extra = await db.from("smartstore_orders").select("product_order_id,review_refresh_until")
+        .eq("user_id",user.id).in("product_order_id",older.map(o=>o.product_order_id));
+      if (extra.error) throw Error("REVIEW_REFRESH_READ");
+      const deadlines = new Map(extra.data.map(o=>[o.product_order_id,o.review_refresh_until]));
+      for (const o of older) if (deadlines.get(o.product_order_id)) o.retryAfterMs=remainingMs(deadlines.get(o.product_order_id));
+    }
     const list = orders.data.filter(o => !excluded.has(o.product_order_id)).map(o => ({
       product_order_id:o.product_order_id, paid_at:o.paid_at, snapshot:o.snapshot,
+      retryAfterMs:remainingMs(o.review_refresh_until),
       state:reviewPurchaseState(o, user.id, eligible.has(o.product_order_id), prior.get(o.product_order_id), atLimit),
     }));
     return json({open,settings,applications:applications.data,orders:list,options:available});
@@ -84,11 +96,20 @@ export async function POST(request) {
     if (error) throw Error("REVIEW_PURCHASE_READ");
     if (!order || reviewRestricted(order)) return json({error:messages.ineligible},409);
     if (params.has("refresh")) {
-      const checkedAt = await recheckReviewPurchase(db,order);
-      if (!checkedAt) return json({eligible:false});
-      const refreshed = await db.rpc("smartstore_review_options",{p_user:user.id});
-      if (refreshed.error) throw Error("REVIEW_OPTIONS");
-      return json({eligible:refreshed.data.some(option=>option.product_order_id===id)});
+      const {data:slot,error:reserveError}=await db.rpc("smartstore_reserve_review_refresh",{p_user:user.id,p_order:id});
+      if (reserveError) throw Error("REVIEW_REFRESH_RESERVE");
+      if (!slot) return json({error:messages.ineligible},409);
+      const respond=(body,status=200)=>json({...body,retryAfterMs:remainingMs(slot.until)},status);
+      if (slot.allowed !== true) return respond({error:"잠시 후 다시 확인해 주세요."},429);
+      try {
+        const checkedAt = await recheckReviewPurchase(db,order);
+        if (!checkedAt) return respond({eligible:false});
+        const refreshed = await db.rpc("smartstore_review_options",{p_user:user.id});
+        if (refreshed.error) throw Error("REVIEW_OPTIONS");
+        return respond({eligible:refreshed.data.some(option=>option.product_order_id===id)});
+      } catch {
+        return respond({error:"구매 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요."},503);
+      }
     }
     let bytes;
     try { bytes = await reviewPhoto(request); }
