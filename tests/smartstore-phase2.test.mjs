@@ -160,7 +160,7 @@ test("buyer-initiated refresh can grant to a different enrolled recipient withou
   const buyer = randomUUID(), recipient = randomUUID(), publicUser = randomUUID();
   const env = {
     SMARTSTORE_RECIPIENT_AUTO_GRANTS_ENABLED:"true", SMARTSTORE_GRANTS_ENABLED:"true", SMARTSTORE_IDENTITY_ENABLED:"true",
-    DEARDAY_SMARTSTORE_TEST_USER_IDS:buyer + "," + recipient,
+    SMARTSTORE_PUBLIC_ENABLED:"false", DEARDAY_SMARTSTORE_TEST_USER_IDS:buyer + "," + recipient,
   };
   const old = Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
   Object.assign(process.env,env);

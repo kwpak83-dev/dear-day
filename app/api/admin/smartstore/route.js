@@ -87,7 +87,7 @@ export async function POST(request) {
     const order = await refreshOrder(auth.db, body.id);
     if (body.action === "inspect") return json({ status: "synced" });
     if (!testUser(order.candidateUserId) || order.candidateUserId === auth.user.id || body.userId !== order.candidateUserId) {
-      return json({ error: "테스트 회원과 수신자 매칭을 다시 확인해 주세요." }, 409);
+      return json({ error: "지급 대상 회원과 수신자 매칭을 다시 확인해 주세요." }, 409);
     }
     if (body.action === "approve") {
       const { error } = await auth.db.rpc("smartstore_approve_order", { p_order: order.id,

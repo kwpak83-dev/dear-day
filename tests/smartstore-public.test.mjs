@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { registerHooks } from "node:module";
+import { smartstoreAllowed } from "../lib/smartstore/audience.js";
+import { grantObservedOrders } from "../lib/smartstore/orders.js";
+import { recipientKeys } from "../lib/smartstore/recipient.js";
+import { reviewAudience } from "../lib/smartstore/reviews.js";
+
+// Resolve the same extensionless imports as Next, scoped to these route modules.
+const hooks = registerHooks({resolve(specifier, context, next) {
+  if (context.parentURL?.includes("/app/api/") &&
+      (specifier === "next/server" || /^(\.\.\/)+lib\/[\w/-]+$/.test(specifier))) {
+    return next(specifier+".js", context);
+  }
+  return next(specifier, context);
+}});
+const purchase = await import("../app/api/smartstore/purchase/route.js");
+const orders = await import("../app/api/smartstore/orders/route.js");
+const callback = await import("../app/api/auth/naver/callback/route.js");
+const reviews = await import("../app/api/smartstore/reviews/route.js");
+const scheduled = await import("../app/api/smartstore/scheduled/route.js");
+hooks.deregister();
+
+const member=randomUUID(), tester=randomUUID(), ticket=randomUUID();
+const product="https://smartstore.naver.com/fixture/products/300";
+const request=(path,token="member")=>new Request("http://localhost/api/smartstore/"+path,
+  {headers:token?{Authorization:"Bearer "+token}:{}});
+
+function fixture(t) {
+  const old={...process.env};
+  t.after(()=>{
+    for(const key of Object.keys(process.env)) if(!(key in old)) delete process.env[key];
+    Object.assign(process.env,old);
+  });
+  Object.assign(process.env,{
+    NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:55453",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture",
+    SUPABASE_SERVICE_ROLE_KEY:"fixture-service",NAVER_CLIENT_ID:"fixture",NAVER_CLIENT_SECRET:"fixture",
+    SMARTSTORE_RECIPIENT_HMAC_KEY:"fixture-".repeat(5),DEARDAY_SMARTSTORE_TEST_USER_IDS:tester,
+    SMARTSTORE_PUBLIC_ENABLED:"true",SMARTSTORE_SYNC_ENABLED:"true",SMARTSTORE_GRANTS_ENABLED:"true",
+    SMARTSTORE_RECIPIENT_AUTO_GRANTS_ENABLED:"true",SMARTSTORE_IDENTITY_ENABLED:"true",
+    SMARTSTORE_DISPATCH_ENABLED:"true", SMARTSTORE_REVIEW_PUBLIC_ENABLED:"true",
+  });
+  delete process.env.SMARTSTORE_BATCH_SECRET;
+  const calls=[];
+  t.mock.method(globalThis,"fetch",async(input,init)=>{
+    const req=new Request(input,init), url=new URL(req.url), path=url.pathname;
+    calls.push({path,body:req.body?await req.json():null,query:url.searchParams});
+    const json=data=>Response.json(data);
+    if(url.hostname==="nid.naver.com")return json({access_token:"fixture"});
+    if(url.hostname==="openapi.naver.com")return json(path.endsWith("agreement")?
+      {result:"success",agreementInfos:[]}:{response:{id:"fixture",name:"수신자",mobile:"010-0000-0001"}});
+    assert.equal(url.origin,process.env.NEXT_PUBLIC_SUPABASE_URL);
+    const user={id:member,user_metadata:{mobile_manually_updated:true,mobile:"01000000002"}};
+    if(path==="/auth/v1/user")return req.headers.get("authorization")==="Bearer member"?
+      json(user):Response.json({message:"expired"},{status:401});
+    if(path==="/auth/v1/admin/generate_link")return json({...user,action_link:"http://localhost/verified"});
+    if(path.startsWith("/auth/v1/admin/users"))return json(user);
+    if(path==="/rest/v1/smartstore_products")return json([{channel_id:"300",event_kind:"wedding",purchase_url:product}]);
+    if(path==="/rest/v1/rpc/smartstore_open_purchase")return json(ticket);
+    if(path==="/rest/v1/smartstore_review_settings")return json({enabled:true,starts_on:"2020-01-01",ends_on:"2099-01-01"});
+    if(path==="/rest/v1/rpc/smartstore_review_options")return json([{product_order_id:"200"}]);
+    if(["/rest/v1/rpc/smartstore_record_recipient","/rest/v1/rpc/smartstore_reconcile_recipient"].includes(path))return json(true);
+    if(["/rest/v1/smartstore_orders","/rest/v1/smartstore_purchase_intents","/rest/v1/smartstore_review_applications"].includes(path))return json([]);
+    throw Error("Unexpected fixture endpoint "+path);
+  });
+  return calls;
+}
+
+test("public checkout requires verified auth, records only the member's intent and never starts a batch",async t=>{
+  const calls=fixture(t);
+  assert.equal(smartstoreAllowed(null),false);
+  for(const route of [purchase.GET,purchase.POST,orders.GET,reviews.POST]){
+    assert.equal((await route(request("purchase",""))).status,401);
+    assert.equal((await route(request("purchase","expired"))).status,401);
+  }
+  assert.equal((await scheduled.GET(request("scheduled"))).status,404);
+  assert.ok(calls.every(c=>c.path==="/auth/v1/user"));
+  assert.equal((await purchase.GET(request("purchase"))).status,200);
+  assert.equal(calls.some(c=>c.path.includes("/rpc/")),false);
+  process.env.DEARDAY_SMARTSTORE_TEST_USER_IDS="";
+  const result=await purchase.POST(request("purchase?kind=wedding"));
+  assert.deepEqual(await result.json(),{url:product,syncEnabled:true,ticket});
+  assert.deepEqual(calls.at(-1).body,{p_user:member,p_channel:"300"});
+  assert.equal((await (await orders.GET(request("orders"))).json()).enabled,true);
+  assert.deepEqual(calls.filter(c=>c.path.includes("/rpc/")).map(c=>c.path),["/rest/v1/rpc/smartstore_open_purchase"]);
+  assert.equal(calls.find(c=>c.path.endsWith("smartstore_orders")).query.get("user_id"),"eq."+member);
+});
+
+test("public OAuth records the Naver profile, never the manually edited contact",async t=>{
+  const calls=fixture(t);
+  const req=new Request("http://localhost/api/auth/naver/callback?code=fixture&state=ok");
+  req.cookies={get:key=>key==="dear-day-naver-state"?{value:"ok"}:undefined};
+  const response=await callback.GET(req);
+  assert.equal(response.headers.get("location"),"http://localhost/verified");
+  const keys=recipientKeys("수신자","01000000001");
+  assert.deepEqual(calls.find(c=>c.path.endsWith("smartstore_record_recipient")).body,
+    {p_user:member,p_key:keys.recipientKey,p_phone_key:keys.recipientPhoneKey});
+  assert.deepEqual(calls.at(-1).body,{p_user:member});
+});
+
+test("public recipient grant and dispatch work outside the tester list; held orders stay blocked",async t=>{
+  fixture(t);
+  const calls=[];
+  const db={rpc:async(name,args)=>{
+    calls.push([name,args.p_order,args.p_user]);
+    return {data:{status:name==="smartstore_begin_dispatch"?"dispatch_sent":"granted"}};
+  }};
+  const order={id:"200",payable:true,candidateUserId:member,snapshot:{deliveryMethod:"NOTHING"}};
+  assert.equal(await grantObservedOrders(db,[order,{...order,id:"201",payable:false},{...order,id:"202",candidateUserId:null}],member),true);
+  assert.deepEqual(calls,[["smartstore_grant_recipient_order","200",member],["smartstore_begin_dispatch","200",undefined]]);
+});
+
+test("public reviews respect event eligibility and the independent review switch",async t=>{
+  fixture(t);
+  const res=await reviews.GET(request("reviews"));
+  const data=await res.json();
+  assert.equal(data.open,true);
+  assert.deepEqual(data.options,[{product_order_id:"200"}]);
+  process.env.SMARTSTORE_REVIEW_PUBLIC_ENABLED="false";
+  assert.equal(reviewAudience(member),false);
+  assert.equal(reviewAudience(tester),true);
+  assert.equal((await reviews.POST(request("reviews?order=200"))).status,403);
+  assert.equal(smartstoreAllowed(member),true);
+  delete process.env.SMARTSTORE_PUBLIC_ENABLED;
+  assert.equal((await purchase.POST(request("purchase"))).status,403);
+  assert.equal(smartstoreAllowed(tester),true);
+});
