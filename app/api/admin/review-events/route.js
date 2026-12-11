@@ -35,14 +35,17 @@ export async function GET(request) {
   } catch { return json({error:"리뷰 신청 목록을 불러오지 못했어요."},503); }
 }
 
-async function decide(db, actor, target, action, reason) {
+async function decide({db, user, isSuperAdmin}, target, action, reason) {
+  const actor = user.id;
   const {data:application,error} = await db.from("smartstore_review_applications")
     .select("id,user_id,status,evidence_key,revoked_at,order:smartstore_orders("+orderFields+")")
     .eq("id",target.id).maybeSingle();
   if (error) throw Error("REVIEW_APPLICATION_READ");
   if (!application) return "missing";
   if (application.evidence_key!==target.revision) return "stale";
-  if (application.user_id===actor) return "self_review";
+  const allowSelf = application.user_id === actor && isSuperAdmin === true &&
+    (action === "grant" || action === "reject");
+  if (application.user_id === actor && !allowSelf) return "self_review";
   if (action==="revoke" && application.revoked_at) return "already_revoked";
   if (application.status!==(action==="revoke"?"granted":"pending")) return "already_processed";
 
@@ -52,6 +55,7 @@ async function decide(db, actor, target, action, reason) {
     if (!checkedAt) return action==="grant"?"ineligible":"refund_unverified";
   }
   const result = await db.rpc("smartstore_review_decide",{
+    p_allow_self:allowSelf,
     p_id:application.id,p_revision:target.revision,p_actor:actor,p_action:action,p_reason:reason,p_checked_at:checkedAt,
   });
   if (result.error) throw Error("REVIEW_DECISION_WRITE");
@@ -98,7 +102,7 @@ export async function POST(request) {
     for (let offset=0;offset<targets.length;offset+=3) {
       const batch = await Promise.all(targets.slice(offset,offset+3).map(async target=>{
         try {
-          return {id:target.id,status:await decide(db,user.id,target,action,reason)};
+          return {id:target.id,status:await decide(auth,target,action,reason)};
         } catch (error) {
           return {id:target.id,status:error.message==="COMMERCE_MONTHLY_LIMIT"?"capacity":"failed"};
         }
