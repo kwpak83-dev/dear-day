@@ -1,6 +1,6 @@
 "use client";
 
-import { heroFieldsFor, heroFieldTargets, heroNameFormats, heroNameTargets, heroScheduleFormats, scheduleTokens } from "../../../lib/hero-text-binding";
+import { heroFieldsFor, heroFieldTargets, heroNameFormats, heroNameTargets, heroScheduleFormats, heroScheduleGroups, scheduleTokens } from "../../../lib/hero-text-binding";
 
 const nameLabels = { groom: "신랑", bride: "신부", couple: "신랑·신부", childName: "아이", person1Name: "주인공",
   parent1Name: "아빠", parent2Name: "엄마", hostName: "주최자" };
@@ -18,7 +18,14 @@ export default function HeroBindingFields({ binding, kind, onChange, field, inpu
   </select></label>;
   if (binding.type === "field") return select("연동 대상", "target", heroFieldsFor(kind).map(key => [key, heroFieldTargets[key]]));
   if (binding.type === "schedule") return <>
-    {select("일정 표시 형식", "preset", [...Object.entries(heroScheduleFormats).map(([key, [label]]) => [key, label]), ["custom", "사용자 지정"]])}
+    <label style={field}>일정 표시 형식
+      <select style={input} value={binding.preset ?? "classic"} onChange={event => update("preset", event.target.value)}>
+        {heroScheduleGroups.map(([label, keys]) => <optgroup key={label} label={label}>
+          {keys.map(key => <option key={key} value={key}>{heroScheduleFormats[key][0]}</option>)}
+        </optgroup>)}
+        <option value="custom">사용자 지정</option>
+      </select>
+    </label>
     {binding.preset === "custom" && <label style={field}>사용자 지정 일정 형식
       <textarea style={input} rows={2} maxLength={160} value={binding.format ?? ""} placeholder="[{YYYY}.{MM}.{DD} ][{HH}:{mm}]"
         onChange={event => update("format", event.target.value)} />
