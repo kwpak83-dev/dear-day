@@ -4523,8 +4523,8 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .my-page .guest-management-content .guest-side-tag.groom{background:#526B88;color:#fff}
 
 /* Compact first-entry BGM hint beside the existing music icon. */
-.dd-template-bgm .dd-bgm-hint{position:absolute;right:48px;top:5px;display:inline-flex;align-items:center;gap:3px;width:max-content;max-width:none;height:auto;box-sizing:border-box;padding:9px 16px;border:none;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;font-weight:400;line-height:1.3;white-space:nowrap;box-shadow:none;pointer-events:none;animation:dd-bgm-hint-in .2s ease-out both}
-.dd-template-bgm .dd-bgm-hint span{font-size:14px;line-height:1}
+.dd-template-bgm .dd-bgm-hint{position:absolute;right:48px;top:5px;display:inline-flex;align-items:center;gap:3px;width:max-content;max-width:none;height:auto;box-sizing:border-box;padding:9px 16px;border:none;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-size:13px;font-weight:400;line-height:1.3;white-space:nowrap;box-shadow:none;pointer-events:none;animation:dd-bgm-hint-in .2s ease-out both}
+.dd-template-bgm .dd-bgm-hint span{font-size:13px;line-height:1}
 @keyframes dd-bgm-hint-in{from{opacity:0;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.dd-template-bgm .dd-bgm-hint{animation:none}}
 
@@ -5428,7 +5428,7 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 
 
 /* First-entry quick menu guidance, matching the BGM hint. */
-.invitation-quick-menu .dd-quick-menu-hint{position:absolute;left:50%;bottom:calc(100% + 6px);display:inline-flex;align-items:center;gap:3px;width:max-content;max-width:none;height:auto;box-sizing:border-box;padding:9px 16px;border:none;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-size:14px;font-weight:400;line-height:1.3;white-space:nowrap;box-shadow:none;pointer-events:none;transform:translateX(-50%);animation:dd-quick-menu-hint-in .2s ease-out both}
-.invitation-quick-menu .dd-quick-menu-hint span{font-size:14px;line-height:1}
+.invitation-quick-menu .dd-quick-menu-hint{position:absolute;left:50%;bottom:calc(100% + 6px);display:inline-flex;align-items:center;gap:3px;width:max-content;max-width:none;height:auto;box-sizing:border-box;padding:9px 16px;border:none;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-size:13px;font-weight:400;line-height:1.3;white-space:nowrap;box-shadow:none;pointer-events:none;transform:translateX(-50%);animation:dd-quick-menu-hint-in .2s ease-out both}
+.invitation-quick-menu .dd-quick-menu-hint span{font-size:13px;line-height:1}
 @keyframes dd-quick-menu-hint-in{from{opacity:0;transform:translate(-50%,5px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(prefers-reduced-motion:reduce){.invitation-quick-menu .dd-quick-menu-hint{animation:none}}
