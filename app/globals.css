@@ -1076,6 +1076,11 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
 .dd-event-date-line{display:block;overflow-wrap:anywhere}
 .dd-event-date-english{margin-top:.3em;font-size:.875em;color:var(--dd-color-muted,#666)}
 .dd-event-date-clock{display:inline-block;max-width:100%}
+[data-event-date-summary]{position:relative}
+.dd-event-date-text{font-size:calc(1em * var(--dd-event-date-scale,1))}
+[data-date-single-line]>.dd-event-date-line{white-space:nowrap}
+.dd-event-date-probe{position:absolute;inset-block-start:0;inset-inline-start:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
+.dd-event-date-probe>.dd-event-date-line{width:max-content;white-space:nowrap}
 .classic-001 .classic-calendar{width:min(82%,360px);margin:0 auto;padding:22px 0;border-top:1px solid var(--dd-color-divider,#e8e2de);border-bottom:1px solid var(--dd-color-divider,#e8e2de)}
 .classic-001 .classic-calendar-month{margin-bottom:18px;font-family:var(--dd-section-title-font-family,serif);font-size:17px;color:var(--dd-color-title,#222)}
 .classic-001 .classic-calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px 4px;align-items:center}
