@@ -1073,12 +1073,11 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
 .classic-001 .classic-date{text-align:center;padding-top:48px;padding-bottom:52px}
 .dd-template-sections-configured .classic-date{order:calc(var(--dd-section-invitation-order) + 1)}
 .classic-001 .classic-date-summary{display:block;margin:4px 0 28px;font-size:14px;letter-spacing:.04em;color:var(--dd-color-text,#333)}
-.dd-event-date-line{display:block;overflow-wrap:anywhere}
-.dd-event-date-english{margin-top:.3em;font-size:.875em;color:var(--dd-color-muted,#666)}
-.dd-event-date-clock{display:inline-block;max-width:100%}
-[data-event-date-summary]{position:relative}
-.dd-event-date-text{font-size:calc(1em * var(--dd-event-date-scale,1))}
-[data-date-single-line]>.dd-event-date-line{white-space:nowrap}
+[data-event-date-summary]{position:relative;-webkit-text-size-adjust:none;text-size-adjust:none}
+[data-event-date-summary] .dd-event-date-line{display:block;white-space:nowrap;font-size:inherit;line-height:inherit}
+[data-event-date-summary] .dd-event-date-english{margin-top:.3em;font-size:.875em;color:var(--dd-color-muted,#666)}
+[data-event-date-summary]>.dd-event-date-line{position:relative;left:var(--dd-event-date-offset,0px);width:var(--dd-event-date-width,100%);margin-inline:calc((100% - var(--dd-event-date-width,100%)) / 2);text-align:center}
+[data-event-date-summary] .dd-event-date-text{display:inline-block;font-size:inherit;line-height:inherit;zoom:var(--dd-event-date-scale,1)}
 .dd-event-date-probe{position:absolute;inset-block-start:0;inset-inline-start:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 .dd-event-date-probe>.dd-event-date-line{width:max-content;white-space:nowrap}
 .classic-001 .classic-calendar{width:min(82%,360px);margin:0 auto;padding:22px 0;border-top:1px solid var(--dd-color-divider,#e8e2de);border-bottom:1px solid var(--dd-color-divider,#e8e2de)}
