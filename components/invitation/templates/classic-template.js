@@ -1,3 +1,5 @@
+import EventDateSummary from "../event-date-summary";
+import { invitationEventDate, calendarDayClass, calendarWeekdays } from "../../../lib/invitation-event-date.mjs";
 import CountdownTimer from "../countdown-timer";
 import { invitationFontStylesheets } from "../../../lib/invitation-local-fonts";
 import { getHeroFont } from "../../../lib/hero-fonts";
@@ -10,40 +12,24 @@ function ClassicHeading({ eyebrow, children }) {
 }
 
 function ClassicDateSection({ eventDate, eventTime, title, wedding, eventKind }) {
-  if (!eventDate) return null;
-  const date = new Date(`${eventDate}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const day = date.getDate();
-  const weekday = ["일", "월", "화", "수", "목", "금", "토"][date.getDay()];
-  const firstDay = new Date(year, month, 1).getDay();
-  const lastDate = new Date(year, month + 1, 0).getDate();
-  const cells = Array.from({ length: firstDay + lastDate }, (_, index) => index < firstDay ? null : index - firstDay + 1);
-
-  const timeMatch = String(eventTime || "").match(/^(\d{1,2}):(\d{2})$/);
-  let timeText = eventTime || "";
-  if (timeMatch) {
-    const hour = Number(timeMatch[1]);
-    const minute = Number(timeMatch[2]);
-    timeText = `${hour < 12 ? "오전" : "오후"} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ""}`;
-  }
+  const date = invitationEventDate(eventDate, eventTime);
+  if (!date) return null;
+  const { year, month, day, firstDay, daysInMonth, targetDateTime } = date;
+  const cells = Array.from({ length: firstDay + daysInMonth }, (_, index) => index < firstDay ? null : index - firstDay + 1);
 
   const names = title || "";
   const eventText = eventKind === "first_birthday" ? "돌잔치" : wedding && names ? `${names.replace(" & ", " ♡ ")}의 결혼식` : names;
-  const targetDateTime = `${eventDate}T${timeMatch ? eventTime : "00:00"}:00`;
 
   return <section className="classic-section classic-date">
     <ClassicHeading eyebrow="DATE">날짜 안내</ClassicHeading>
-    <p className="classic-date-summary">{year}.{String(month + 1).padStart(2, "0")}.{String(day).padStart(2, "0")} {weekday} {timeText}</p>
+    <EventDateSummary className="classic-date-summary" date={date} />
     <div className="classic-calendar">
-      <div className="classic-calendar-month">{year}. {String(month + 1).padStart(2, "0")}</div>
+      <div className="classic-calendar-month">{year}. {String(month).padStart(2, "0")}</div>
       <div className="classic-calendar-grid classic-calendar-weekdays">
-        {["일", "월", "화", "수", "목", "금", "토"].map((label) => <span key={label}>{label}</span>)}
+        {calendarWeekdays.map((label, index) => <span key={label} className={calendarDayClass(index)}>{label}</span>)}
       </div>
       <div className="classic-calendar-grid">
-        {cells.map((value, index) => <span key={index} className={value === day ? "is-event-day" : ""}>{value || ""}</span>)}
+        {cells.map((value, index) => <span key={index} className={value ? calendarDayClass(index % 7, { year, month, day: value, selected: value === day }) : undefined}>{value || ""}</span>)}
       </div>
     </div>
     <CountdownTimer targetDateTime={targetDateTime} eventText={eventText} />
