@@ -1,3 +1,5 @@
+import EventDateSummary from "../event-date-summary";
+import { invitationEventDate } from "../../../lib/invitation-event-date.mjs";
 import { invitationFontStylesheets } from "../../../lib/invitation-local-fonts";
 import TemplateConfigEffects from "../template-config-effects";
 import HeroFontGate from "../hero-font-gate";
@@ -9,7 +11,7 @@ function SectionHeading({ eyebrow, children }) {
 }
 
 export default function RomanticTemplate({ presentation, eventKind, templateConfig, templateAssets, placeActions, weddingContacts, bgmControl, screenEffect, afterMessage, children, sectionPreview }) {
-  const { kindLabel, title, detail, note, heroSchedule, schedule, venue, address, addressDetail, message, coverPhotoUrl, groomRelation, brideRelation } = presentation;
+  const { kindLabel, title, detail, note, eventDate, eventTime, heroSchedule, schedule, venue, address, addressDetail, message, coverPhotoUrl, groomRelation, brideRelation } = presentation;
   const wedding = eventKind === "wedding";
   const couple = wedding ? title.split(" & ").map(value => value.trim()).filter(Boolean) : [];
   const hasCouple = wedding && couple.length > 0;
@@ -96,7 +98,7 @@ export default function RomanticTemplate({ presentation, eventKind, templateConf
 
     {hasInformation && <section className="romantic-section romantic-information">
       <SectionHeading eyebrow={wedding ? "WEDDING INFORMATION" : "EVENT INFORMATION"}>{wedding ? "예식 안내" : "행사 안내"}</SectionHeading>
-      {schedule && <time>{schedule}</time>}
+      {schedule && <EventDateSummary date={invitationEventDate(eventDate, eventTime)} fallback={schedule} />}
       {venue && <strong>{venue}</strong>}
       {address && <p className="dd-place-address">{address}</p>}
       {addressDetail && <p className="dd-address-detail">{addressDetail}</p>}
