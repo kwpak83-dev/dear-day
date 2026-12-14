@@ -37,7 +37,7 @@ function passwordMatches(password, stored) {
   return timingSafeEqual(scryptSync(password, salt, 32), Buffer.from(expected, "hex"));
 }
 async function getEvent(supabase, slug) {
-  const { data, error } = await supabase.from("events").select("id,status,starts_at,service_expires_at,grace_ends_at,retention_v2,settings").eq("slug", slug).eq("status", "published").maybeSingle();
+  const { data, error } = await supabase.from("public_invitation_events").select("id,status,starts_at,service_expires_at,grace_ends_at,retention_v2,settings").eq("slug", slug).eq("status", "published").maybeSingle();
   if (error) return { error: "초대장을 확인하지 못했어요.", status: 500 };
   if (!data) return { error: "공개된 초대장을 찾지 못했어요.", status: 404 };
   if (data.settings?.guestbookEnabled === false) return { error: "현재 방명록이 비활성화되어 있어요.", status: 403 };

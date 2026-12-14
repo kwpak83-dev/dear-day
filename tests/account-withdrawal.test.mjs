@@ -111,6 +111,66 @@ test("withdrawal binds OAuth identity and preserves order facts before account d
   } finally { await db.close(); }
 });
 
+test("withdrawal hides published invitations without resetting status and the worker can delete them", { skip: !engine }, async () => {
+  const { PGlite } = await import(pathToFileURL(engine).href);
+  const db = new PGlite();
+  const owner = randomUUID();
+  const other = randomUUID();
+  const event = randomUUID();
+  const otherEvent = randomUUID();
+  const key = randomUUID();
+  const migration = name => readFile(new URL("../supabase/migrations/" + name, import.meta.url), "utf8");
+  try {
+    await db.exec(withdrawalFixture(owner, other, event));
+    await db.exec(await migration("202612140001_account_withdrawal.sql"));
+    const retention = await migration("202611090024_retention_creation_cohort.sql");
+    const deletion = await migration("202611290001_event_photo_cleanup.sql");
+    await db.exec(`
+      alter table events add column retention_v2 boolean default false,
+        add column retention_delete_eligible boolean default false, add column published_at timestamptz,
+        add column starts_at timestamptz, add column service_expires_at timestamptz,
+        add column updated_at timestamptz default now(), add column kind text default 'wedding';
+      alter table invitation_deletion_audit add column event_id uuid, add column outcome text, add column details text,
+        add column storage_cleanup_eligible boolean, add column event_kind text, add column source_status text,
+        add column photo_cleanup_holds jsonb;
+      create function auth.role() returns text language sql as $$ select 'service_role'::text $$;
+      create function public.queue_deleted_invitation_photos(uuid,uuid,jsonb,text,jsonb,boolean)
+        returns jsonb language sql as $$ select '{"queued":0,"holds":[]}'::jsonb $$;
+      create function public.invitation_public_at(text,boolean,timestamptz,timestamptz,timestamptz)
+        returns boolean language sql as $$ select $1 = 'published' $$;
+      create policy "published events are public" on events for select using (status = 'published');
+      grant select on events to anon, authenticated, service_role;
+      insert into events(id,owner_id,status,starts_at) values ('${otherEvent}','${other}','published',now()+interval '7 days');
+      update events set starts_at=now()+interval '7 days' where id='${event}';
+      ${retention.match(/create or replace function public\.enforce_event_start_edit_lock\(\)[\s\S]+?\$lock\$;/i)[0]}
+      create trigger enforce_event_start_edit_lock before update on events
+        for each row execute function public.enforce_event_start_edit_lock();
+      ${deletion.match(/CREATE OR REPLACE FUNCTION public\.delete_invitation_and_queue_storage\([\s\S]+?\$delete\$;/)[0]}
+    `);
+    await assert.rejects(db.query("update events set status='draft' where id=$1", [event]), /EVENT_PUBLICATION_CANNOT_BE_RESET/);
+    await db.exec(await migration("202612140002_account_withdrawal_public_visibility.sql"));
+    const ids = async (role, table) => (await db.exec(
+      `set role ${role}; select id from ${table} order by id; reset role;`
+    ))[1].rows.map(row => row.id);
+    assert.deepEqual(await ids("anon", "events"), [event, otherEvent].sort());
+    assert.deepEqual(await ids("service_role", "public_invitation_events"), [event, otherEvent].sort());
+    assert.deepEqual((await db.query("select open_account_withdrawal($1,'visibility') as opened", [owner])).rows, [{opened:true}]);
+    assert.deepEqual((await db.query(
+      "select confirm_account_withdrawal('visibility','naver-first@accounts.dear-day.com','{}',$1) as member", [key]
+    )).rows, [{member:owner}]);
+    assert.deepEqual((await db.query("select status from events where id=$1", [event])).rows, [{status:"published"}]);
+    assert.deepEqual(await ids("anon", "events"), [otherEvent]);
+    assert.deepEqual(await ids("authenticated", "events"), [otherEvent]);
+    assert.deepEqual(await ids("service_role", "public_invitation_events"), [otherEvent]);
+    assert.deepEqual((await db.query("select is_published_event($1) as visible", [event])).rows, [{visible:false}]);
+    assert.deepEqual((await db.query("select is_published_event($1) as visible", [otherEvent])).rows, [{visible:true}]);
+    assert.ok((await db.query(
+      "select delete_withdrawn_invitation(id,owner_id,updated_at) as deleted from events where id=$1", [event]
+    )).rows[0].deleted);
+    assert.deepEqual((await db.query("select id from events")).rows, [{id:otherEvent}]);
+  } finally { await db.close(); }
+});
+
 test("worker leaves failed operations pending and retries without reporting completion early", async () => {
   const job={user_id:"fixture",status_key:"fixture-status"};
   const settled=[];
