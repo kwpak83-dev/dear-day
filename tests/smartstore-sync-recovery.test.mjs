@@ -69,6 +69,68 @@ test("manual sync covers three overlapping windows or checkpoints only completed
   }
 });
 
+test("tracked discovery only reads known older order details and never lists changes", async () => {
+  const source = await readFile(new URL("../lib/smartstore/orders.js", import.meta.url), "utf8");
+  const original = process.env.SMARTSTORE_SYNC_ENABLED;
+  const originalAuto = process.env.SMARTSTORE_RECIPIENT_AUTO_GRANTS_ENABLED;
+  const originalPublic = process.env.SMARTSTORE_PUBLIC_ENABLED;
+  const originalIdentity = process.env.SMARTSTORE_IDENTITY_ENABLED;
+  const originalGrants = process.env.SMARTSTORE_GRANTS_ENABLED;
+  process.env.SMARTSTORE_SYNC_ENABLED = "true";
+  process.env.SMARTSTORE_RECIPIENT_AUTO_GRANTS_ENABLED = "true";
+  process.env.SMARTSTORE_PUBLIC_ENABLED = "true";
+  process.env.SMARTSTORE_IDENTITY_ENABLED = "true";
+  process.env.SMARTSTORE_GRANTS_ENABLED = "true";
+  const details = [], cutoff = "2026-12-14T03:00:00.000Z";
+  const filters = [];
+  globalThis.smartstoreRecoveryFixture = {
+    withCommerceBudget: (_db, priority, execute) => {
+      assert.equal(priority, false);
+      return execute();
+    },
+    changedOrders: () => assert.fail("Tracked discovery cannot call the changed-orders API"),
+    orderDetails: async ids => { details.push(ids); return []; },
+  };
+  try {
+    const code = source.replace(/^import \{ changedOrders[^\n]+\n/m,
+      "const { changedOrders, orderDetails, withCommerceBudget } = globalThis.smartstoreRecoveryFixture;\n")
+      .replaceAll(/from "\.\/(dispatch|recipient|audience)\.js"/g,
+        (_, name) => `from "${new URL("../lib/smartstore/" + name + ".js", import.meta.url).href}"`);
+    const { syncOrders } = await import("data:text/javascript," + encodeURIComponent(code));
+    let status = "waiting";
+    const db = {
+      rpc: async (name, args) => {
+        if (name === "smartstore_begin_discovery_v2") return {data:{
+          status, recoveryBefore:cutoff, startedAt:"2026-12-14T04:00:00.000Z", from:cutoff,
+        }};
+        assert.equal(name, "smartstore_finish_sync");
+        assert.equal(args.p_cursor, null);
+        return {};
+      },
+      from: table => {
+        if (table === "smartstore_products")
+          return {select:()=>({eq:async()=>({data:[{channel_id:"300"}]})})};
+        assert.equal(table, "smartstore_orders");
+        const q = {select:()=>q,eq:()=>q,is:()=>q,order:()=>q,lt:(...args)=>{filters.push(args);return q;},
+          limit:async()=>({data:[{product_order_id:"502"}]})};
+        return q;
+      },
+    };
+    assert.equal((await syncOrders(db,{userId:"fixture"})).status,"waiting");
+    assert.deepEqual(details, []);
+    status = "recovery";
+    assert.equal((await syncOrders(db,{userId:"fixture"})).status,"checked");
+    assert.deepEqual(filters,[["paid_at",cutoff]]);
+    assert.deepEqual(details,[["502"]]);
+  } finally {
+    delete globalThis.smartstoreRecoveryFixture;
+    for (const [key,value] of Object.entries({
+      SMARTSTORE_SYNC_ENABLED:original, SMARTSTORE_RECIPIENT_AUTO_GRANTS_ENABLED:originalAuto,
+      SMARTSTORE_PUBLIC_ENABLED:originalPublic, SMARTSTORE_IDENTITY_ENABLED:originalIdentity, SMARTSTORE_GRANTS_ENABLED:originalGrants,
+    })) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+});
+
 test("recovery migration enforces spaced priority attempts with legacy compatibility", {
   skip: !pglite, timeout: 60000,
 }, async () => {
@@ -170,5 +232,54 @@ test("recovery migration enforces spaced priority attempts with legacy compatibi
     const legacyGrant = () => value(`select smartstore_grant_recipient_order('501','${third}',(select checked_at from smartstore_orders where product_order_id='501'))->>'status'`);
     assert.equal(await legacyGrant(), "granted");
     assert.equal(await legacyGrant(), "already_granted");
+
+    await migration("202612140006_smartstore_customer_lookup_limits.sql");
+    const discovery = (user, legacy = false) => value(
+      `select smartstore_begin_discovery${legacy ? "" : "_v2"}('${lease}','${user}')`);
+    assert.deepEqual(await legacyAcl(), originalAcl);
+    assert.equal(await value("select has_function_privilege('authenticated','smartstore_begin_discovery_v2(uuid,uuid)','execute')"), false);
+    await sql(`update smartstore_purchase_intents set opened_at=now(),attempts=1,priority_v2_ticket=null,
+      last_attempt_at=now()-interval '29 seconds' where user_id='${target}'`);
+    assert.equal(await begin(true), "waiting");
+    assert.equal((await discovery(target)).status, "waiting");
+    assert.equal(await value("select count(*)::int from smartstore_manual_checks"), 0);
+    await sql("update smartstore_purchase_intents set last_attempt_at=now()-interval '31 seconds'");
+    assert.equal(await begin(true), "leased");
+    await release();
+    await sql("update smartstore_purchase_intents set last_attempt_at=now()-interval '29 seconds'");
+    assert.equal(await begin(), "waiting");
+    assert.equal(await begin(true), "exhausted");
+    await sql("update smartstore_purchase_intents set last_attempt_at=now()-interval '31 seconds'");
+    assert.equal(await begin(), "leased");
+    await release();
+    assert.equal(await begin(), "exhausted");
+    assert.equal((await discovery(target)).status, "waiting");
+    await sql("update smartstore_purchase_intents set opened_at=now()-interval '6 minutes'");
+    assert.equal(await value(`select smartstore_open_purchase('${target}','300')`), tick);
+    assert.equal(await value("select attempts from smartstore_purchase_intents"), 3);
+    assert.equal(await begin(), "exhausted"); // reopening checkout no longer resets the early quota
+    await sql("update smartstore_purchase_intents set opened_at=now()-interval '31 minutes',last_attempt_at=now()-interval '31 seconds',follow_up_at=null");
+    assert.equal(await begin(true), "leased");
+    await release();
+    assert.equal(await begin(), "exhausted");
+    assert.equal(await value("select attempts from smartstore_purchase_intents"), 3);
+
+    await sql(`insert into smartstore_orders(product_order_id,order_id,channel_id,snapshot,order_status,
+      claim_seen,payable,paid_at,checked_at,match_status,candidate_user_id)
+      values ('502','602','300','{}','PAYED',false,true,now()-interval '1 hour',now(),'candidate','${target}')`);
+    assert.equal((await discovery(target,true)).status, "waiting");
+    assert.equal(await value("select count(*)::int from smartstore_manual_checks"), 0);
+    const older = await discovery(target);
+    assert.equal(older.status, "recovery");
+    assert.equal(older.recoveryBefore, await value("select to_jsonb(opened_at)#>>'{}' from smartstore_purchase_intents"));
+    await release();
+    await sql("update smartstore_sync_state set last_started_at=now()-interval '11 minutes'");
+    assert.equal((await discovery(target)).status, "waiting");
+    assert.equal((await discovery(peer,true)).status, "leased");
+
+    const settledTicket = await value(`select smartstore_open_purchase('${third}','300')`);
+    await sql(`update smartstore_purchase_intents set opened_at=now()-interval '2 minutes'
+      where user_id='${third}'`);
+    assert.notEqual(await value(`select smartstore_open_purchase('${third}','300')`), settledTicket);
   } finally { await db.close(); }
 });

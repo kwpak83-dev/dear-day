@@ -777,7 +777,8 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({ executablePath: chrome, headless: true, timeout: 15000 });
   const source = fs.readFileSync(new URL("../lib/smartstore-config.js", import.meta.url),"utf8")
-    .replace(/^import .+;\r?\n/,"").replaceAll("export ","");
+    .replace(/^import .+;\r?\n/gm,"").replaceAll("export ","");
+  const policy = fs.readFileSync(new URL("../lib/smartstore/purchase-policy.js", import.meta.url),"utf8").replaceAll("export ","");
   const target = "https://smartstore.naver.com/mock/products/300";
   try {
     for (const width of [1366,390]) {
@@ -808,7 +809,7 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       await page.goto("http://fixture.local/");
       await page.exposeFunction("recordSave",()=>events.push("save"));
       await page.addScriptTag({content:
-        'const sessionFetch=fetch;function getSupabaseBrowserClient(){return {auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}}};'+source+
+        'const sessionFetch=fetch;function getSupabaseBrowserClient(){return {auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}}};'+policy+source+
         '; window.saveSucceeds=false; window.refreshCount=0; window.purchaseState=""; window.addEventListener("dearday:smartstore-refresh",()=>refreshCount++);'+
         'window.addEventListener("dearday:smartstore-purchase",e=>purchaseState=e.detail);'+
         'document.querySelector("button").onclick=()=>openSmartstorePurchase({save:async()=>{await recordSave();return window.saveSucceeds;}});'
@@ -855,6 +856,89 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
 });
 
 const esbuildDir = process.env.TEST_ESBUILD_DIR;
+test("customer purchase controls share countdown, exhausted and paid states across profile and editor", {
+  skip: !chrome || !esbuildDir, timeout: 30000,
+}, async () => {
+  const { chromium } = await import("playwright-core");
+  const esbuild = createRequire(import.meta.url)(esbuildDir);
+  const bundle = await esbuild.build({
+    stdin:{contents:`
+      import {createRoot} from "react-dom/client";
+      import CreditBalance from "./components/credit-balance";
+      import SmartstorePurchases from "./components/smartstore-purchases";
+      import {refreshSmartstoreOrders} from "./lib/smartstore-config";
+      window.readPurchase=()=>refreshSmartstoreOrders();
+      createRoot(document.querySelector("main")).render(location.pathname==="/editor"
+        ? <CreditBalance variant="editor"/> : <SmartstorePurchases/>);
+    `,loader:"jsx",resolveDir:process.cwd()},
+    bundle:true,write:false,jsx:"automatic",loader:{".js":"jsx"},
+    plugins:[{name:"customer-auth-fixture",setup(build) {
+      build.onResolve({filter:/\/supabase\/browser$/},()=>({path:"browser",namespace:"fixture"}));
+      build.onLoad({filter:/browser/,namespace:"fixture"},()=>({contents:`
+        export const sessionFetch=(...args)=>fetch(...args);
+        export const requestLogin=()=>{};
+        export const getSupabaseBrowserClient=()=>({auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}});
+      `}));
+    }}],
+  });
+  const browser = await chromium.launch({executablePath:chrome,headless:true});
+  try {
+    for (const [name,width] of [["profile",1366],["editor",390]]) {
+      const page=await browser.newPage({viewport:{width,height:780}});
+      page.setDefaultTimeout(6000);
+      const errors=[];
+      page.on("pageerror",error=>errors.push(error.message));
+      const state={purchaseAttempts:2,purchaseRetryAfterMs:1500,purchaseConfirmed:false};
+      let requests=0;
+      await page.route("**/*",route=>{
+        const request=route.request(), url=new URL(request.url());
+        if (url.origin!=="http://fixture.local") return route.abort();
+        if (url.pathname==="/api/credits") return route.fulfill({json:{balance:0}});
+        if (url.pathname==="/api/smartstore/orders") {
+          if (request.method()==="POST") {
+            assert.equal(request.postDataJSON().ticket,"fixture-ticket");
+            requests++;
+            Object.assign(state,{purchaseAttempts:3,purchaseRetryAfterMs:30000});
+          }
+          return route.fulfill({json:{enabled:true,orders:[],purchaseTicket:"fixture-ticket",
+            purchaseExpiresAt:Date.now()+120000,...state}});
+        }
+        if (url.pathname===`/${name}`) return route.fulfill({contentType:"text/html",body:"<main></main>"});
+        return route.abort();
+      });
+      const boot=async()=>{
+        await page.addScriptTag({content:bundle.outputFiles[0].text});
+        await page.evaluate(()=>window.readPurchase());
+      };
+      await page.goto(`http://fixture.local/${name}`);
+      await boot();
+      assert.deepEqual(errors,[]);
+      const button=page.getByRole("button",{name:/구매내역 확인/});
+      await button.waitFor();
+      assert.match(await button.innerText(),/2\/3회 · [12]초/);
+      assert.equal(await button.isDisabled(),true);
+      await page.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"retrying"})));
+      await page.getByText("구매 내역을 확인 중이에요. 초대장은 계속 편집할 수 있어요.").waitFor();
+      assert.equal(await button.count(),0);
+      await page.reload();
+      await boot();
+      await button.waitFor();
+      assert.equal(await button.isDisabled(),true);
+      await button.click();
+      assert.equal(requests,1);
+      const exhausted=page.getByRole("button",{name:"구매내역 확인 (3/3회)"});
+      await exhausted.waitFor();
+      assert.equal(await exhausted.isDisabled(),true);
+      assert.equal(await page.getByRole("link",{name:"문의하기"}).getAttribute("href"),"/my-inquiries");
+      state.purchaseConfirmed=true;
+      await page.evaluate(()=>window.readPurchase());
+      await page.getByText("이용권 지급이 완료되었어요.").waitFor();
+      assert.equal(await button.count(),0);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
 test("administrator page: actual JSX with isolated product and order endpoints", {
   skip: !chrome || !esbuildDir, timeout: 30000,
 }, async () => {
@@ -949,7 +1033,7 @@ test("administrator page: actual JSX with isolated product and order endpoints",
       await mobile.addScriptTag({content:bundle.outputFiles[0].text});
       await mobile.getByText("발행 가능 0회").waitFor();
       await mobile.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"retrying"})));
-      await mobile.getByRole("status").filter({hasText:"결제 정보가 확인되는 데 시간이 걸릴 수 있습니다."}).waitFor();
+      await mobile.getByRole("status").filter({hasText:"구매 내역을 확인 중이에요."}).waitFor();
       await mobile.waitForFunction(()=>document.querySelector(".dd-credit-editor-purchase img").naturalWidth>0);
       await mobile.locator("#my-credits").screenshot({path:captures+"/smartstore-customer-check.png"});
       await mobile.close();

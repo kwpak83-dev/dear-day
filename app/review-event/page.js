@@ -48,9 +48,10 @@ export default function ReviewEventPage(){
    .sort((a,b)=>Date.parse(b.paid_at)-Date.parse(a.paid_at));
  const selected=purchases.find(x=>x.product_order_id===order);
  const status=selected?.state || "unknown";
+ const canRefresh=["unknown","confirm","eligible"].includes(status);
  const canApply=eligible.has(order)&&status==="eligible"&&check!=="failed"&&check!=="loading";
  async function refresh(){
-   if(!selected || busy || checking.current || until>Date.now())return;
+   if(!selected || !canRefresh || busy || checking.current || until>Date.now())return;
    checking.current=true;
    setBusy(true);setCheck("loading");setMessage("");setError(false);
    try{
@@ -106,9 +107,9 @@ export default function ReviewEventPage(){
       {status==="limit"&&<p>리뷰 이벤트 참여 가능 횟수를 모두 사용하셨어요.</p>}
       {status==="unknown"&&<p>구매 상태를 확인해 주세요.</p>}
     </div>}
-   <button type="button" className="rv-secondary rv-check" disabled={busy||seconds>0} onClick={refresh}>
+   {canRefresh&&<button type="button" className="rv-secondary rv-check" disabled={busy||seconds>0} onClick={refresh}>
      {check==="loading"?<><span className="rv-spinner" aria-hidden="true"/>구매 상태 확인 중...</>:seconds>0?"구매 상태 다시 확인 ("+seconds+"초)":check||until?"구매 상태 다시 확인":"구매 상태 확인"}
-   </button>
+   </button>}
  </div>}
  {canApply&&<><label className="rv-label" htmlFor="rv-file">02. 리뷰 캡처 첨부</label><div className="rv-upload">{!preview&&<span className="rv-upload-icon" aria-hidden="true">＋</span>}{preview&&<img src={preview} alt="첨부 이미지 미리보기"/>}<input key={file?"selected":"empty"} id="rv-file" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)setFile(f);}}/><label className="rv-secondary" htmlFor="rv-file">{file?"이미지 교체":"이미지 첨부하기"}</label>{file&&<><span className="rv-filename">{file.name}</span><button type="button" className="rv-secondary" disabled={busy} onClick={()=>setFile(null)}>삭제</button></>}<p className="rv-muted">JPG, PNG, WebP · 5MB 이하</p></div><p className="rv-muted">다른 사람의 사진, 전화번호, 주소 등 불필요한 개인정보는 가려 주세요.</p><button className="rv-primary" type="submit" disabled={busy||!file}>{busy?"처리 중…":"리뷰 이벤트 신청하기"}</button></>}
  </form>}</section></>}

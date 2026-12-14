@@ -96,6 +96,20 @@ export async function POST(request) {
     if (error) throw Error("REVIEW_PURCHASE_READ");
     if (!order || reviewRestricted(order)) return json({error:messages.ineligible},409);
     if (params.has("refresh")) {
+      const prior = await db.from("smartstore_review_applications").select("status")
+        .eq("user_id",user.id).eq("product_order_id",id).maybeSingle();
+      if (prior.error) throw Error("REVIEW_APPLICATION_READ");
+      const settings = await readReviewSettings(db);
+      const options = await db.rpc("smartstore_review_options",{p_user:user.id});
+      if (options.error) throw Error("REVIEW_OPTIONS");
+      let atLimit = false;
+      if (!prior.data && settings.member_limit != null) {
+        const count = await db.from("smartstore_review_applications").select("id",{count:"exact",head:true}).eq("user_id",user.id);
+        if (count.error) throw Error("REVIEW_APPLICATION_COUNT");
+        atLimit = count.count >= settings.member_limit;
+      }
+      const state = reviewPurchaseState(order,user.id,options.data.some(o=>o.product_order_id===id),prior.data,atLimit);
+      if (["submitted","publish","limit"].includes(state)) return json({error:messages.ineligible},409);
       const {data:slot,error:reserveError}=await db.rpc("smartstore_reserve_review_refresh",{p_user:user.id,p_order:id});
       if (reserveError) throw Error("REVIEW_REFRESH_RESERVE");
       if (!slot) return json({error:messages.ineligible},409);
