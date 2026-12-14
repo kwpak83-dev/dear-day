@@ -786,6 +786,11 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       const events = [];
       let confirmed = false;
       let followUp = false;
+      let attempts = 0;
+      let retryAfter = 30000;
+      const lookup = () => ({enabled:true,orders:[],pending:false,purchaseTicket:"fixture-ticket",
+        purchaseAttempts:attempts,purchaseRetryAfterMs:retryAfter,purchaseConfirmed:confirmed,
+        purchaseExpiresAt:Date.now()+1800000});
       await context.route("**/*", route => {
         const req = route.request(), url = req.url();
         if (url === target) { events.push("purchase"); return route.fulfill({body:"isolated checkout"}); }
@@ -794,18 +799,20 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
           return route.fulfill({json:{url:target,syncEnabled:true,ticket:req.method()==="POST"?"fixture-ticket":null}});
         }
         if (url.endsWith("/api/smartstore/orders")) {
-          if(req.method()==="GET"){events.push("read");return route.fulfill({json:{enabled:true,orders:[],pending:false,
+          if(req.method()==="GET"){events.push("read");return route.fulfill({json:{...lookup(),
             ...(followUp ? {followUpTicket:"fixture-ticket"} : {})}});}
           assert.equal(req.method(),"POST");
           assert.equal(req.postDataJSON().ticket,"fixture-ticket");
           events.push("refresh");
-          return route.fulfill({json:{enabled:true,orders:[],pending:!confirmed,purchaseConfirmed:confirmed}});
+          attempts++;
+          return route.fulfill({json:lookup()});
         }
         if (!url.startsWith("http://fixture.local/")) return route.abort();
         return route.fulfill({contentType:"text/html; charset=utf-8",body:
           '<meta name="viewport" content="width=device-width"><input value="draft"><button>Buy</button>'});
       });
       const page = await context.newPage();
+      await page.clock.install();
       await page.goto("http://fixture.local/");
       await page.exposeFunction("recordSave",()=>events.push("save"));
       await page.addScriptTag({content:
@@ -837,19 +844,46 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       await page.evaluate(()=>{window.dispatchEvent(new Event("focus"));document.dispatchEvent(new Event("visibilitychange"));});
       await page.waitForFunction(()=>window.refreshCount===1,undefined,{timeout:8000});
       assert.equal(events.filter(event=>event==="refresh").length,1);
-      await page.waitForFunction(()=>window.purchaseState==="retrying",undefined,{timeout:8000});
+      await page.waitForFunction(()=>window.purchaseState==="waiting",undefined,{timeout:8000});
+      await page.evaluate(()=>{
+        Object.defineProperty(document,"hidden",{configurable:true,value:true});
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.clock.fastForward(31000);
+      assert.equal(events.filter(event=>event==="refresh").length,1);
+      retryAfter = 15000;
+      await page.evaluate(()=>{
+        Object.defineProperty(document,"hidden",{configurable:true,value:false});
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.waitForFunction(()=>window.refreshCount===2,undefined,{timeout:8000});
+      assert.equal(await page.evaluate(()=>window.purchaseState),"waiting");
+      assert.equal(events.filter(event=>event==="refresh").length,1);
+      await page.evaluate(()=>{
+        history.pushState(null,"","/main");
+        pauseSmartstorePurchaseOnNavigation();
+      });
+      await page.clock.fastForward(20000);
+      assert.equal(events.filter(event=>event==="refresh").length,1);
+      await page.evaluate(async()=>{
+        history.pushState(null,"","/my-profile");
+        await checkSmartstoreOnVisit();
+      });
+      assert.equal(await page.evaluate(()=>window.purchaseState),"waiting");
+      await page.clock.fastForward(10000);
+      assert.equal(events.filter(event=>event==="refresh").length,1);
       confirmed = true;
-      await page.evaluate(()=>refreshSmartstoreOrders(20000,activePurchaseTicket()));
-      assert.equal(await page.evaluate(()=>window.purchaseState),"confirmed");
+      await page.clock.fastForward(6000);
+      await page.waitForFunction(()=>window.purchaseState==="confirmed",undefined,{timeout:8000});
       await page.evaluate(()=>checkSmartstoreOnVisit());
-      assert.equal(events.filter(event=>event==="read").length,1);
+      assert.equal(events.filter(event=>event==="read").length,3);
       assert.equal(events.filter(event=>event==="refresh").length,2);
       followUp = true;
       await page.evaluate(()=>checkSmartstoreOnVisit());
       assert.equal(events.filter(event=>event==="refresh").length,3);
       assert.equal(await page.evaluate(()=>window.purchaseState),"confirmed");
       assert.equal(await page.locator("input").inputValue(),"draft");
-      assert.equal(page.url(),"http://fixture.local/");
+      assert.equal(page.url(),"http://fixture.local/my-profile");
       await context.close();
     }
   } finally { await browser.close(); }
@@ -917,7 +951,7 @@ test("customer purchase controls share countdown, exhausted and paid states acro
       await button.waitFor();
       assert.match(await button.innerText(),/2\/3회 · [12]초/);
       assert.equal(await button.isDisabled(),true);
-      await page.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"retrying"})));
+      await page.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"checking"})));
       await page.getByText("구매 내역을 확인 중이에요. 초대장은 계속 편집할 수 있어요.").waitFor();
       assert.equal(await button.count(),0);
       await page.reload();
@@ -1032,7 +1066,7 @@ test("administrator page: actual JSX with isolated product and order endpoints",
       await mobile.goto("http://fixture.local/credits");
       await mobile.addScriptTag({content:bundle.outputFiles[0].text});
       await mobile.getByText("발행 가능 0회").waitFor();
-      await mobile.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"retrying"})));
+      await mobile.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"checking"})));
       await mobile.getByRole("status").filter({hasText:"구매 내역을 확인 중이에요."}).waitFor();
       await mobile.waitForFunction(()=>document.querySelector(".dd-credit-editor-purchase img").naturalWidth>0);
       await mobile.locator("#my-credits").screenshot({path:captures+"/smartstore-customer-check.png"});

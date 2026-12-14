@@ -1,9 +1,19 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { getSupabaseBrowserClient } from "../lib/supabase/browser";
-import { checkSmartstoreOnVisit, clearSmartstorePurchaseSnapshot } from "../lib/smartstore-config";
+import { checkSmartstoreOnVisit, clearSmartstorePurchaseSnapshot, pauseSmartstorePurchaseOnNavigation } from "../lib/smartstore-config";
 
 export default function SmartstoreLoginSync() {
+  const pathname = usePathname();
+  const previousPath = useRef(pathname);
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    pauseSmartstorePurchaseOnNavigation();
+    if (pathname === "/my-profile" || pathname === "/create") void checkSmartstoreOnVisit();
+  }, [pathname]);
+
   useEffect(() => {
     const client = getSupabaseBrowserClient();
     if (!client) return;
