@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { readWithdrawalStatus } from "../../../../lib/account-withdrawal-monitor";
 
 const reply = (body,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
 const pick = u => {
@@ -21,6 +22,10 @@ export async function GET(request){
  const {data:isAdmin,error:adminError}=await authDb.rpc("is_admin");
  if(adminError||isAdmin!==true)return reply({error:"관리자 권한을 확인할 수 없습니다."},403);
  const p=new URL(request.url).searchParams;
+ if(p.get("withdrawals")==="1"){
+  try{return reply(await readWithdrawalStatus(db));}
+  catch{return reply({error:"회원탈퇴 처리 현황을 불러오지 못했습니다."},503);}
+ }
  const userId=p.get("userId");
  if(userId){
   if(!/^[0-9a-f-]{36}$/i.test(userId))return reply({error:"잘못된 회원 ID입니다."},400);

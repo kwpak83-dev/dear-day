@@ -9,6 +9,60 @@ const input={padding:"10px 12px",border:"1px solid #d6dce7",borderRadius:8,fontS
 const btn={padding:"10px 16px",border:"1px solid #cbd2df",background:"#fff",borderRadius:8,cursor:"pointer",color:"#263e80"};
 const date=v=>v?new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):"정보 없음";
 const phone=v=>{const d=(v||"").replace(/\D/g,"");return d.length===11?d.replace(/(\d{3})(\d{4})(\d{4})/,"$1-$2-$3"):v||"정보 없음";};
+
+function WithdrawalStatus({token}){
+ const [data,setData]=useState(null);
+ const [error,setError]=useState("");
+ useEffect(()=>{
+  const controller=new AbortController();
+  setData(null);setError("");
+  async function load(){
+   try{
+    const response=await fetch("/api/admin/members?withdrawals=1",{
+     cache:"no-store",signal:controller.signal,headers:{Authorization:"Bearer "+token},
+    });
+    if(!response.ok)throw Error();
+    const status=await response.json();
+    if(!controller.signal.aborted)setData(status);
+   }catch{
+    if(!controller.signal.aborted)setError("회원탈퇴 처리 현황을 불러오지 못했습니다.");
+   }
+  }
+  void load();
+  return ()=>controller.abort();
+ },[token]);
+ const run=data?.lastRun;
+ const result=run?.status==="running"?"종료 기록 없음"
+  :run?.status==="failed"?"실패"
+  :run?.status==="retry_required"?"재시도 필요"
+  :run?.processed_steps===0?"탈퇴 후속 처리 대상 없음"
+  :run?.completed_jobs>0?"삭제 완료 기록 있음":"후속 단계 처리";
+ return <section style={section} aria-label="회원탈퇴 처리 현황">
+  <h2>회원탈퇴 처리 현황</h2>
+  {error?<p role="alert">{error}</p>:!data?<p role="status">불러오는 중…</p>:<>
+   <div className="mm-stats">{[["삭제 대기",data.pending],["삭제 완료",data.complete],["삭제 실패",data.failed]]
+    .map(([label,count])=><div key={label}><small>{label}</small><strong>{count}건</strong></div>)}</div>
+   <dl className="mm-info">
+    <div><dt>정기 삭제 예정 시간</dt><dd>{data.scheduledKst??"일정 확인 필요"}</dd></div>
+    <div><dt>최근 정기 실행</dt><dd>{data.runUnavailable?"실행 기록을 조회하지 못했습니다."
+     :run?<>{date(run.started_at)} (KST) · {result}
+      {run.finished_at&&<><br/>처리 {run.processed_steps}단계 · 삭제 완료 {run.completed_jobs}건 · 재시도 {run.retry_jobs}건</>}
+     </>:"기록된 정기 실행이 없습니다."}</dd></div>
+   </dl>
+   {data.failures.length>0&&<details>
+    <summary>실패 건 오류 확인 ({data.failures.length}{data.failed>data.failures.length?` / ${data.failed}`:""}건)</summary>
+    <ul style={{overflowWrap:"anywhere"}}>
+     {data.failures.map(item=><li key={item.userId}>
+      <strong>{item.message}</strong>{item.code&&<> · <code>{item.code}</code></>}
+      <br/>계정 ID {item.userId} · 접수 {date(item.startedAt)}
+      {item.retryAfter&&<> · 재처리 가능 시각 {date(item.retryAfter)}</>}
+     </li>)}
+    </ul>
+   </details>}
+  </>}
+ </section>;
+}
+
 function SignupSetting({token}){
  const [enabled,setEnabled]=useState(null);
  const [saving,setSaving]=useState(false);
@@ -65,6 +119,7 @@ export default function MembersAdmin(){
  return <main className="mm-admin">
   <h1>전체 회원 관리</h1>
   <AdminDesignNav current="members"/>
+  {token&&<WithdrawalStatus token={token}/>}
   {token&&<SignupSetting token={token}/>}
   <p style={{fontSize:14,color:"#68748a"}}>고객 지원 및 이용권 주문 확인을 위한 관리자 전용 조회 화면입니다. 회원 정보는 외부에 공유하지 마세요.</p>
   <section style={section}>

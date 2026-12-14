@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { processAccountWithdrawal, withdrawalDb } from "../../../../lib/account-withdrawal";
+import { finishWithdrawalCronRecord, startWithdrawalCronRecord } from "../../../../lib/account-withdrawal-monitor";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ export async function GET(request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   const db = withdrawalDb();
   if (!db) return Response.json({ error: "Unavailable" }, { status: 503 });
+  const runId = await startWithdrawalCronRecord(db, request);
+  let processed = 0, completed = 0, retries = 0;
   try {
     const now = new Date().toISOString();
     const results = await Promise.all([
@@ -31,14 +34,17 @@ export async function GET(request) {
       if (settled.error) throw settled.error;
     }
     const deadline = Date.now() + 22000;
-    let processed = 0;
     while (processed < 4 && Date.now() < deadline) {
       const result = await processAccountWithdrawal(db);
       if (!result.processed) break;
       processed++;
+      if (result.complete) completed++;
+      if (result.pending) retries++;
     }
+    await finishWithdrawalCronRecord(db, runId, retries ? "retry_required" : "finished", processed, completed, retries);
     return Response.json({ processed }, { headers: { "Cache-Control": "no-store" } });
   } catch {
+    await finishWithdrawalCronRecord(db, runId, "failed", processed, completed, retries);
     return Response.json({ error: "Withdrawal retry required" }, { status: 503 });
   }
 }

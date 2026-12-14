@@ -311,10 +311,12 @@ test("worker leaves failed operations pending and retries without reporting comp
   };
   assert.equal((await processAccountWithdrawal(db)).pending,true);
   assert.equal(deleteAttempts,0);
+  assert.equal(settled.at(-1).last_error,"STORAGE_CLEANUP_FAILED");
   failStorage=false;
   assert.equal((await processAccountWithdrawal(db)).complete,undefined);
   assert.equal(removeAttempts,2);
   assert.equal((await processAccountWithdrawal(db)).pending,true);
+  assert.equal(settled.at(-1).last_error,"AUTH_CLEANUP_FAILED");
   failAuth=false;
   assert.equal((await processAccountWithdrawal(db)).complete,true);
   assert.equal(deleteAttempts,2);
