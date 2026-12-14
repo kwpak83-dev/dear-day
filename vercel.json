@@ -9,6 +9,7 @@
     { "path": "/api/gallery/cleanup", "schedule": "0 19 * * *" },
     { "path": "/api/retention/schedule", "schedule": "10 15 * * *" },
     { "path": "/api/retention/cleanup", "schedule": "30 15 * * *" },
-    { "path": "/api/retention/storage-cleanup", "schedule": "50 15 * * *" }
+    { "path": "/api/retention/storage-cleanup", "schedule": "50 15 * * *" },
+    { "path": "/api/retention/account-withdrawals", "schedule": "20 16 * * *" }
   ]
 }

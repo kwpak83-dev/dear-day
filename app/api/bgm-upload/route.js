@@ -16,7 +16,7 @@ const getUser = async (request, supabase) => {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return null;
   const { data: { user } } = await supabase.auth.getUser(token);
-  return user || null;
+  return user?.app_metadata?.withdrawal_started ? null : user || null;
 };
 
 export async function POST(request) {

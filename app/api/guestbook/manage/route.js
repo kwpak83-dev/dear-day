@@ -13,7 +13,7 @@ async function authenticate(request) {
   if (!token) return { error: "로그인 정보를 찾지 못했어요.", status: 401 };
   const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return { error: "로그인이 만료되었어요. 다시 로그인해 주세요.", status: 401 };
+  if (error || !user || user.app_metadata?.withdrawal_started === true) return { error: "로그인이 만료되었어요. 다시 로그인해 주세요.", status: 401 };
   return { supabase, user };
 }
 async function ownedEvent(supabase, userId, slug) {

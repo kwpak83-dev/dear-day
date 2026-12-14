@@ -20,7 +20,7 @@ export async function GET(request) {
 
   const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-  if (authError || !user) return json({ error: "로그인이 만료되었어요. 다시 로그인해 주세요." }, 401);
+  if (authError || !user || user.app_metadata?.withdrawal_started === true) return json({ error: "로그인이 만료되었어요. 다시 로그인해 주세요." }, 401);
   const { data: event, error: eventError } = await supabase.from("events").select("id,title,kind,settings").eq("slug", slug).eq("owner_id", user.id).eq("status", "published").maybeSingle();
   if (eventError) return json({ error: "초대장을 확인하지 못했어요." }, 500);
   if (!event) return json({ error: "다운로드할 수 있는 초대장을 찾지 못했어요." }, 404);

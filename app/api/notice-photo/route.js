@@ -10,7 +10,7 @@ export async function POST(request) {
   if (!token) return fail("로그인이 필요해요.", 401);
   const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-  if (authError || !user) return fail("다시 로그인해 주세요.", 401);
+  if (authError || !user || user.app_metadata?.withdrawal_started === true) return fail("다시 로그인해 주세요.", 401);
   const slug = request.headers.get("x-event-slug") || "";
   if (!/^[a-z0-9-]{4,80}$/.test(slug)) return fail("초대장을 먼저 임시저장해 주세요.", 400);
   const { data: event } = await supabase.from("events").select("id").eq("slug", slug).eq("owner_id", user.id).maybeSingle();

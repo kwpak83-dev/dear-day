@@ -1590,11 +1590,13 @@ export default function CreateInvitation() {
     if (showLoading) setSubmitting("draft");
     try {
       window.localStorage.setItem("dear-day-draft", savingSnapshot);
+      window.localStorage.removeItem("dear-day-draft-owner");
       setPublished(false);
       const supabase = getSupabaseBrowserClient();
       if (!supabase) { setSaveNotice("이 기기 임시 저장 완료"); return allowLocalSuccess ? "local" : undefined; }
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setLoginRequired(true); setSaveNotice("이 기기 임시 저장 완료 · 로그인 후 온라인 저장이 가능해요"); return allowLocalSuccess ? "local" : undefined; }
+      window.localStorage.setItem("dear-day-draft-owner", session.user.id);
       const slug = eventSlug || `invite-${window.crypto.randomUUID()}`;
       const response = await sessionFetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ slug, invitation: draftToSave, templateSelectionChanged: templateSelectionChanged.current }) });
       const result = await response.json().catch(() => ({}));
@@ -1706,6 +1708,7 @@ export default function CreateInvitation() {
       if (galleryBusy || photoBusy.current) { event.preventDefault(); return; }
       try {
         window.localStorage.setItem("dear-day-draft", JSON.stringify(latestInvitation.current));
+        window.localStorage.removeItem("dear-day-draft-owner");
         if (eventSlug) event.detail.searchParams.set("slug", eventSlug);
         event.detail.searchParams.set("resume", "draft");
         skipExitWarning.current = true;
@@ -1716,6 +1719,7 @@ export default function CreateInvitation() {
   }, [eventReady, eventSlug, galleryBusy]);
   const continueAfterLogin = () => {
     window.localStorage.setItem("dear-day-draft", JSON.stringify(invitation));
+    window.localStorage.removeItem("dear-day-draft-owner");
     const query = new URLSearchParams(window.location.search);
     query.set("resume", "draft");
     const returnPath = `${window.location.pathname}?${query.toString()}`;

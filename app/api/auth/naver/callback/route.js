@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getSafeAuthReturnPath } from "../../../../../lib/auth-return-url";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../../../../../lib/consent";
 import { recordNaverRecipient, normalizeRecipient, recipientKeys } from "../../../../../lib/smartstore/recipient";
+import { finishNaverWithdrawal, withdrawalEnabled, withdrawalRedirect, withdrawalStateCookie } from "../../../../../lib/account-withdrawal";
 
 const NAVER_TOKEN_URL = "https://nid.naver.com/oauth2.0/token";
 const NAVER_PROFILE_URL = "https://openapi.naver.com/v1/nid/me";
@@ -42,14 +43,17 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const state = searchParams.get("state");
-  const expectedState = request.cookies.get("dear-day-naver-state")?.value;
+  const withdrawal = state?.startsWith("wd.");
+  const expectedState = request.cookies.get(withdrawal ? withdrawalStateCookie : "dear-day-naver-state")?.value;
+  const failed = reason => withdrawal ? withdrawalRedirect(request, "not-confirmed") : failure(request, reason);
+  if (withdrawal && !withdrawalEnabled()) return failed("disabled");
   const returnPath = getSafeAuthReturnPath(request.cookies.get("dear-day-naver-return")?.value);
   const clientId = process.env.NAVER_CLIENT_ID;
   const clientSecret = process.env.NAVER_CLIENT_SECRET;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!code || !state || state !== expectedState || !clientId || !clientSecret || !supabaseUrl || !serviceRoleKey) return failure(request, "config-or-state");
+  if (!code || !state || state !== expectedState || !clientId || !clientSecret || !supabaseUrl || !serviceRoleKey) return failed("config-or-state");
 
   const tokenUrl = new URL(NAVER_TOKEN_URL);
   tokenUrl.searchParams.set("grant_type", "authorization_code");
@@ -59,17 +63,18 @@ export async function GET(request) {
   tokenUrl.searchParams.set("state", state);
 
   const tokenResponse = await fetch(tokenUrl, { cache: "no-store" });
-  if (!tokenResponse.ok) return failure(request, "token-" + tokenResponse.status);
+  if (!tokenResponse.ok) return failed("token-" + tokenResponse.status);
   const token = await tokenResponse.json();
-  if (!token.access_token) return failure(request, "missing-token");
+  if (!token.access_token) return failed("missing-token");
 
   const profileResponse = await fetch(NAVER_PROFILE_URL, { cache: "no-store", headers: { Authorization: "Bearer " + token.access_token } });
-  if (!profileResponse.ok) return failure(request, "profile-" + profileResponse.status);
+  if (!profileResponse.ok) return failed("profile-" + profileResponse.status);
   const profile = await profileResponse.json();
   const naverId = profile?.response?.id;
-  if (!naverId) return failure(request, "missing-profile");
+  if (!naverId) return failed("missing-profile");
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  if (withdrawal) return finishNaverWithdrawal(request, supabase, state, naverId, token.access_token);
   const email = "naver-" + naverId + "@accounts.dear-day.com";
   const { data: access, error: accessError } = await supabase.rpc("naver_login_access", { p_email: email });
   if (accessError || !access || !Object.hasOwn(access, "user_id")) return failure(request, "login-access");
@@ -80,6 +85,7 @@ export async function GET(request) {
     closed.cookies.delete("dear-day-naver-return");
     return closed;
   }
+  if (access.withdrawing) return signupNotice("/my-profile?withdrawal=processing");
   if (!userId && access.signup_enabled !== true) return signupNotice("/signup/closed");
   const profileValue = (value, maxLength) => typeof value === "string" && value.trim().length <= maxLength ? value.trim() || null : null;
   const naverProfile = profile.response;

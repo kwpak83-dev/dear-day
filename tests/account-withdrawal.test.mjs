@@ -1,0 +1,311 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
+import { processAccountWithdrawal } from "../lib/account-withdrawal.js";
+
+const engine = process.env.TEST_PGLITE_MODULE;
+const withdrawalFixture = (owner, other, status) => `
+      create role anon; create role authenticated; create role service_role;
+      create schema auth; create schema storage;
+      create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
+      create table auth.users(id uuid primary key,email text,deleted_at timestamptz,banned_until timestamptz, raw_app_meta_data jsonb);
+      create table auth.sessions(id uuid default gen_random_uuid(),user_id uuid);
+      create table auth.refresh_tokens(id bigint generated always as identity,user_id text,session_id uuid);
+      create table storage.objects(bucket_id text,name text,owner uuid,owner_id text);
+      alter table storage.objects enable row level security;
+      create table admin_users(user_id uuid,is_active boolean);
+      create table naver_signup_settings(singleton boolean,enabled boolean);
+      create table events(id uuid,owner_id uuid,status text,settings jsonb,cover_image_url text);
+      alter table events enable row level security;
+      create table invitation_upload_reservations(owner_id uuid,bucket text, storage_path text,status text);
+      create table credit_grants(id uuid default gen_random_uuid(),user_id uuid,source text,quantity int,remaining int,created_at timestamptz default now(),expires_at timestamptz,refund_locked_at timestamptz,refund_lock_id uuid);
+      create table credit_ledger(id uuid,grant_id uuid,user_id uuid,action text,amount int,created_at timestamptz);
+      create table credit_admin_audit(id uuid,grant_id uuid,target_user_id uuid,action text,quantity int,created_at timestamptz);
+      create table smartstore_orders(product_order_id text primary key,order_id text,channel_id text,snapshot jsonb,
+        user_id uuid,candidate_user_id uuid,approved_user_id uuid,paid_at timestamptz,granted_at timestamptz,grant_id uuid,
+        dispatch_status text,claim_status text,refund_claim_id text,refunded_at timestamptz,payable bool,
+        recipient_key text,recipient_phone_key text,approved_recipient_key text,match_status text,auto_review_reason text);
+      create table smartstore_review_applications(id uuid,product_order_id text,user_id uuid,status text,reviewed_at timestamptz,grant_id uuid);
+      create table smartstore_review_evidence(id uuid, application_id uuid);
+      create table smartstore_recipient_identities(user_id uuid);
+      create table smartstore_recipient_history(user_id uuid);
+      create table smartstore_purchase_intents(user_id uuid);
+      create table smartstore_manual_checks(user_id uuid);
+      create table inquiries(id uuid,user_id uuid,category text,title text,content text,status text,created_at timestamptz,attachments jsonb);
+      create table inquiry_replies(inquiry_id uuid,admin_id uuid,created_at timestamptz,content text);
+      create table user_consents(user_id uuid,created_at timestamptz,terms_version text,terms_agreed_at timestamptz,privacy_version text,privacy_agreed_at timestamptz);
+      create table event_media(event_id uuid,storage_path text,gallery_thumbnail_path text);
+      create table event_hosts(event_id uuid);
+      create table event_locations(event_id uuid);
+      create table event_sections(event_id uuid);
+      create table event_contribution_accounts(event_id uuid);
+      create table guestbook_entries(event_id uuid);
+      create table rsvps(event_id uuid);
+      create table invitation_posters(event_id uuid);
+      create table invitation_storage_cleanup_jobs(owner_id uuid,event_id uuid,bucket text,storage_path text);
+      create table invitation_deletion_jobs(event_id uuid);
+      create table invitation_deletion_audit(owner_id uuid);
+      create table gallery_storage_cleanup(owner_id uuid,storage_path text);
+      create table invitation_storage_object_references(event_id uuid,bucket text,storage_path text);
+      create table invitation_storage_objects(bucket text,storage_path text,state text default 'active', primary key(bucket,storage_path));
+      create table template_assets(storage_bucket text,storage_path text);
+      create table bgm_tracks(storage_bucket text,storage_path text);
+      insert into auth.users values ('${owner}','naver-first@accounts.dear-day.com',null,null,null),('${other}','naver-other@accounts.dear-day.com',null,null,null);
+      insert into events values ('${status}','${owner}','published','{}',null);
+      insert into storage.objects values ('invitation-photos','${owner}/photo.webp','${owner}','${owner}');
+      insert into smartstore_recipient_identities values ('${owner}'),('${other}');
+      insert into smartstore_orders(product_order_id,paid_at,granted_at,user_id) values ('101',now(),now(),'${owner}'),('102',now(),null,null);
+    `;
+
+test("withdrawal binds OAuth identity and preserves order facts before account deletion", { skip: !engine }, async () => {
+  const { PGlite } = await import(pathToFileURL(engine).href);
+  const db = new PGlite();
+  const owner = "12345678-0000-4000-8000-000000000001";
+  const other = "12345678-0000-4000-8000-000000000002";
+  const status = "12345678-0000-4000-8000-000000000003";
+  try {
+    await db.exec(withdrawalFixture(owner,other,status));
+    await db.exec(await readFile(new URL("../supabase/migrations/202612140001_account_withdrawal.sql", import.meta.url), "utf8"));
+    const get = async (sql, params = []) => Object.values((await db.query(sql,params)).rows[0])[0];
+    assert.equal(await get("select open_account_withdrawal($1,'request')", [owner]), true);
+    const confirm = (email, allowed = []) => get("select confirm_account_withdrawal('request',$1,$2,$3)", [email,allowed,status]);
+    assert.equal(await confirm("naver-other@accounts.dear-day.com"), null);
+    assert.equal(await confirm("naver-first@accounts.dear-day.com", [owner]), null);
+    assert.equal(await get("select status from events"), "published");
+    assert.equal(await confirm("naver-first@accounts.dear-day.com"), owner);
+    assert.equal(await confirm("naver-first@accounts.dear-day.com"), null);
+    assert.equal(await get("select status from events"), "draft");
+    assert.equal(await get("select user_id from smartstore_recipient_identities"), other);
+    assert.equal(await get("select previously_granted from account_withdrawal_orders where product_order_id='101'"), true);
+    assert.equal(await get("select count(*)::int from account_withdrawal_orders where product_order_id='102'"), 0);
+    assert.equal(await get("select count(*)::int from account_withdrawal_records where kind='order'"), 1);
+    assert.equal(await get("select has_table_privilege('authenticated','account_withdrawal_records','select')"), false);
+    await assert.rejects(db.query("insert into credit_grants(user_id) values ($1)",[owner]), /ACCOUNT_WITHDRAWING/);
+    await assert.rejects(db.query("insert into auth.sessions(user_id) values ($1)",[owner]), /ACCOUNT_WITHDRAWING/);
+    await assert.rejects(db.query("insert into rsvps(event_id) values ($1)",[status]), /ACCOUNT_WITHDRAWING/);
+    await assert.rejects(db.query("insert into storage.objects(bucket_id,name) values ('invitation-bgm',$1)",[owner+"/late.mp3"]), /ACCOUNT_WITHDRAWING/);
+    await db.query("insert into credit_grants(user_id) values ($1)",[other]);
+    const file = owner + "/photo.webp";
+    const fileAction = () => get("select account_withdrawal_file_action($1,'invitation-photos',$2)", [owner,file]);
+    assert.equal(await fileAction(), "wait");
+    await db.exec("delete from events");
+    await db.query("insert into event_media(storage_path) values($1)",[file]);
+    assert.equal(await fileAction(), "shared");
+    await db.exec("delete from event_media");
+    assert.equal(await fileAction(), "remove");
+    await assert.rejects(db.query("select finish_account_withdrawal_file($1,'invitation-photos',$2,true)",[owner,file]), /WITHDRAWAL_OBJECT_PRESENT/);
+    await db.exec("delete from storage.objects");
+    await db.query("select finish_account_withdrawal_file($1,'invitation-photos',$2,true)",[owner,file]);
+    assert.equal(await get("select count(*)::int from account_withdrawal_files"),0);
+    await db.query("update smartstore_orders set paid_at=now()-interval '10 minutes', snapshot=$1 where product_order_id='101'",
+      [{quantity:1,paidAmount:1000}]);
+    const refund = () => get("select record_withdrawn_order_refund('101',$1,now())->>'status'",[{
+      state:"full_return", initialQuantity:1, initialAmount:1000, claimId:"900", completedAt:new Date(Date.now()-1000).toISOString(),
+    }]);
+    assert.equal(await refund(),"withdrawn_refund_recorded");
+    assert.equal(await refund(),"already_refunded");
+  } finally { await db.close(); }
+});
+
+test("worker leaves failed operations pending and retries without reporting completion early", async () => {
+  const job={user_id:"fixture",status_key:"fixture-status"};
+  const settled=[];
+  let files=[{bucket:"invitation-photos",path:"fixture/photo.webp"}];
+  let failStorage=true, failAuth=true, deleteAttempts=0, removeAttempts=0;
+  const db={
+    from(table) {
+      let update;
+      const chain={
+        select(){return chain;}, is(){return chain;}, or(){return chain;}, order(){return chain;}, limit(){return chain;},
+        eq(){return chain;}, update(fields){update=fields;return chain;},
+        then(resolve) {
+          if (update) settled.push(update);
+          resolve({data: table==="account_withdrawals" ? [job] : table==="account_withdrawal_files" ? files : []});
+        },
+      };
+      return chain;
+    },
+    rpc:async name=>{
+      if(name==="account_withdrawal_file_action")return {data:"remove"};
+      if(name==="finish_account_withdrawal_file"){files=[];return {data:null};}
+      assert.equal(name,"prepare_account_withdrawal_auth_delete");
+      return {data:true};
+    },
+    storage:{from:()=>({remove:async()=>{removeAttempts++; return {error:failStorage ? Error("offline") : null};}})},
+    auth:{admin:{deleteUser:async()=>{deleteAttempts++;return {error:failAuth ? Error("offline") : null};}}},
+  };
+  assert.equal((await processAccountWithdrawal(db)).pending,true);
+  assert.equal(deleteAttempts,0);
+  failStorage=false;
+  assert.equal((await processAccountWithdrawal(db)).complete,undefined);
+  assert.equal(removeAttempts,2);
+  assert.equal((await processAccountWithdrawal(db)).pending,true);
+  failAuth=false;
+  assert.equal((await processAccountWithdrawal(db)).complete,true);
+  assert.equal(deleteAttempts,2);
+  assert.equal(settled.filter(fields=>fields.completed_at).length,1);
+});
+
+const postgresImage = process.env.TEST_POSTGRES_IMAGE;
+test("independent PostgreSQL sessions arbitrate account withdrawal before row locks", {
+  skip: !postgresImage, timeout: 120000,
+}, async () => {
+  const container = "dd-withdrawal-" + randomUUID();
+  const owner = randomUUID(), other = randomUUID(), status = randomUUID(), otherStatus = randomUUID();
+  const fixture = withdrawalFixture(owner, other, status);
+  const invoke = (args, input) => execFileSync("docker", args, {
+    input, encoding: "utf8", timeout: 15000, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
+  });
+  const args = ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-X", "-v", "ON_ERROR_STOP=1", "-Atq"];
+  const sql = source => invoke(args, source).trim();
+  const peers = new Set();
+  function session(label, source, hold = false) {
+    const child = spawn("docker", args, { windowsHide: true });
+    peers.add(child);
+    let output = "", errors = "";
+    child.stdout.on("data", chunk => { output += chunk; });
+    child.stderr.on("data", chunk => { errors += chunk; });
+    child.stdin.on("error", () => {});
+    const result = new Promise(resolve => child.on("close", code => {
+      peers.delete(child);
+      resolve({ code, output, errors });
+    }));
+    const begin = `set application_name='${label}'; set statement_timeout='8s'; begin; ${source}\n\\echo FIXTURE_READY\n`;
+    if (hold) child.stdin.write(begin);
+    else child.stdin.end(begin + "commit;\n");
+    return { output: () => output, commit: () => child.stdin.end("commit;\n"), result };
+  }
+  async function until(check) {
+    for (let i = 0; i < 50; i++) {
+      if (check()) return;
+      await pause(60);
+    }
+    assert.fail("Expected database lock or session marker was not observed");
+  }
+  const blocked = label => sql(`select count(*) from pg_stat_activity where application_name='${label}' and wait_event_type='Lock';`) === "1";
+  const confirm = (member = "first", key = status) =>
+    `select confirm_account_withdrawal('req-${member}','naver-${member}@accounts.dear-day.com','{}','${key}');`;
+  function reset() {
+    sql(`truncate account_withdrawal_files,account_withdrawal_orders,account_withdrawal_records,account_withdrawals,account_withdrawal_requests;
+      truncate credit_grants,credit_ledger,storage.objects,auth.sessions,auth.refresh_tokens,invitation_storage_object_references,smartstore_recipient_identities;
+      insert into smartstore_recipient_identities values ('${owner}'),('${other}');
+      update auth.users set banned_until=null,raw_app_meta_data=null;
+      update events set status='published';
+      update smartstore_orders set candidate_user_id=user_id,payable=true,match_status='candidate',auto_review_reason=null,refunded_at=null;
+      select open_account_withdrawal('${owner}','req-first');
+      select open_account_withdrawal('${other}','req-other');`);
+  }
+  try {
+    invoke(["run","-d","--rm","--network","none","--name",container,"--user","postgres","--entrypoint","bash",postgresImage,
+      "-c","initdb -D /tmp/withdrawal-pg -U postgres -A trust --no-locale -E UTF8 && exec postgres -D /tmp/withdrawal-pg -h 127.0.0.1"]);
+    await until(() => { try { return sql("select 1") === "1"; } catch { return false; } });
+    sql(fixture);
+    // Model the pre-write lock order of the production RPCs. The existing
+    // standalone Smartstore suite separately runs the real RPC bodies.
+    for (const [rpc, beforeWrite, write] of [
+      ["smartstore_grant_recipient_order","perform pg_advisory_xact_lock(721381,3);",
+        `insert into credit_grants(user_id,source) values ('${owner}','smartstore');`],
+      ["smartstore_grant_order_internal","perform pg_advisory_xact_lock(hashtextextended('${owner}',8675309));",
+        `insert into credit_grants(user_id,source) values ('${owner}','smartstore');`],
+      ["smartstore_review_decide","perform pg_advisory_xact_lock(hashtextextended('${owner}',8675309));",
+        `insert into credit_grants(user_id,source) values ('${owner}','promotion');`],
+      ["smartstore_manage_refund","perform pg_advisory_xact_lock(hashtextextended('${owner}',8675309));",
+        "update smartstore_orders set refunded_at=now() where product_order_id='101';"],
+    ]) {
+      sql(`create function public.${rpc}() returns void language plpgsql as $$
+begin
+ perform 1 from smartstore_orders where product_order_id='101' for update;
+ ${beforeWrite}
+ ${write}
+end $$;`);
+    }
+    sql(`create function public.credit_publish_invitation() returns void language plpgsql as $$
+begin
+ perform 1 from events where id='${status}' for update;
+ perform pg_advisory_xact_lock(hashtextextended('${owner}',8675309));
+ update events set status='published' where id='${status}';
+end $$;`);
+    sql(await readFile(new URL("../supabase/migrations/202612140001_account_withdrawal.sql", import.meta.url), "utf8"));
+    assert.match(sql("select pg_get_functiondef('smartstore_manage_refund()'::regprocedure)"), /begin\s+PERFORM pg_advisory_xact_lock_shared\(721381,4\)/i);
+
+    const cases = [
+      ["recipient", "select smartstore_grant_recipient_order();", true],
+      ["manual", "select smartstore_grant_order_internal();", true],
+      ["refund", "select smartstore_manage_refund();", false],
+      ["save", `update events set settings='{}' where id='${status}';`, true],
+      ["publish", "select credit_publish_invitation();", true],
+      ["upload", `insert into storage.objects(bucket_id,name) values ('invitation-photos','${owner}/fixture.webp');`, true],
+      ["copy-reference", `insert into invitation_storage_object_references(event_id,bucket,storage_path)
+        values ('${status}','invitation-photos','${owner}/copy.webp');`, true],
+      ["review", "select smartstore_review_decide();", true],
+    ];
+    for (const [tag, write, rejected] of cases) {
+      for (const withdrawalFirst of [false,true]) {
+        reset();
+        const first = session("first", withdrawalFirst ? confirm() : write, true);
+        await until(() => first.output().includes("FIXTURE_READY"));
+        const second = session("second", withdrawalFirst ? write : confirm());
+        await until(() => blocked("second"));
+        first.commit();
+        const [a,b] = await Promise.all([first.result,second.result]);
+        assert.equal(a.code,0,tag + a.errors);
+        if (withdrawalFirst && rejected) assert.match(b.errors,/ACCOUNT_WITHDRAWING/,tag);
+        else assert.equal(b.code,0,tag + b.errors);
+        assert.equal(sql(`select count(*) from account_withdrawals where user_id='${owner}'`),"1");
+        assert.equal(sql(`select count(*) from smartstore_recipient_identities where user_id='${other}'`),"1");
+        assert.equal(sql("select count(*) from account_withdrawal_records where kind='order'"),"1");
+        assert.equal(sql("select count(*) from account_withdrawal_requests where state_hash='req-first'"),"0");
+        if (tag === "refund") assert.equal(sql("select refunded_at is not null from smartstore_orders where product_order_id='101'"),"t");
+        if (withdrawalFirst && rejected && ["recipient","manual","review"].includes(tag))
+          assert.equal(sql("select count(*) from credit_grants"),"0");
+        console.log(`withdrawal contention: ${tag}, ${withdrawalFirst ? "withdrawal" : "work"} first`);
+      }
+    }
+    reset();
+    sql(`insert into smartstore_orders(product_order_id,paid_at,granted_at,user_id) values ('103',now(),now(),'${other}');`);
+    const first = session("first", confirm(), true);
+    await until(() => first.output().includes("FIXTURE_READY"));
+    const duplicate = session("second", confirm());
+    const unrelated = session("third", confirm("other",otherStatus));
+    await until(() => blocked("second") && blocked("third"));
+    first.commit();
+    for (const run of [first,duplicate,unrelated]) assert.equal((await run.result).code,0);
+    assert.equal(sql("select count(*) from account_withdrawals"),"2");
+    assert.equal(sql("select count(*) from account_withdrawal_records where kind='order'"),"2");
+    assert.equal(sql("select count(*) from account_withdrawal_orders where product_order_id='102'"),"0");
+
+    reset();
+    const native = session("first", `insert into auth.sessions(user_id) values ('${owner}');`, true);
+    await until(() => native.output().includes("FIXTURE_READY"));
+    const contention = await session("second", confirm()).result;
+    assert.match(contention.errors,/could not obtain lock/);
+    assert.equal(sql("select count(*) from account_withdrawal_requests where state_hash='req-first'"),"1");
+    assert.equal(sql("select count(*) from account_withdrawal_records"),"0");
+    native.commit();
+    assert.equal((await native.result).code,0);
+    const retry = session("first", confirm(), true);
+    await until(() => retry.output().includes("FIXTURE_READY"));
+    assert.match((await session("second", `insert into auth.refresh_tokens(user_id) values ('${owner}');`).result).errors,/could not obtain lock/);
+    retry.commit();
+    assert.equal((await retry.result).code,0);
+    assert.equal(sql("select count(*) from auth.sessions"),"0");
+    assert.match((await session("second", `insert into auth.sessions(user_id) values ('${owner}');`).result).errors,/ACCOUNT_WITHDRAWING/);
+
+    reset();
+    sql("alter table account_withdrawal_records add constraint fixture_failure check (false) not valid");
+    assert.match((await session("failure", confirm()).result).errors,/fixture_failure/);
+    assert.equal(sql("select count(*) from account_withdrawal_requests where state_hash='req-first'"),"1");
+    assert.equal(sql("select count(*) from account_withdrawals"),"0");
+    assert.equal(sql("select count(*) from account_withdrawal_records"),"0");
+    assert.equal(sql(`select status from events where id='${status}'`),"published");
+    sql("alter table account_withdrawal_records drop constraint fixture_failure");
+    assert.equal((await session("retry", confirm()).result).code,0);
+  } finally {
+    for (const child of peers) child.kill();
+    try { invoke(["stop",container]); } catch {}
+  }
+});

@@ -314,6 +314,34 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     await sql(migration("202612100008_smartstore_review_return_withdrawal.sql"));
     await sql(migration("202612100009_smartstore_manual_sync.sql"));
     await sql("set role fixture_migration; " + migration("202612110003_smartstore_super_admin_review.sql") + "; reset role;");
+    const withdrawalGate = process.env.TEST_WITHDRAWAL_GATE_REAL_DB === "true";
+    if (withdrawalGate) {
+      // Keep the payment, refund and review RPCs real. Only the unrelated
+      // retention and Auth table surface is supplied by this fixture.
+      await sql(`alter table auth.users add column email text, add column raw_app_meta_data jsonb;
+        create table auth.sessions(id uuid primary key,user_id uuid);
+        create table auth.refresh_tokens(id bigint primary key,user_id text,session_id uuid);
+        create table admin_users(user_id uuid,is_active boolean);
+        create table user_consents(user_id uuid);
+        create table inquiries(user_id uuid);
+        create table inquiry_replies(admin_id uuid);
+        create table invitation_posters(event_id uuid);
+        create table invitation_upload_reservations(owner_id uuid,bucket text,storage_path text,status text);
+        create table invitation_deletion_jobs(event_id uuid);
+        create table invitation_deletion_audit(owner_id uuid);
+        create table invitation_storage_cleanup_jobs(owner_id uuid);
+        create table invitation_storage_objects(bucket text,storage_path text,state text);
+        create table invitation_storage_object_references(event_id uuid,bucket text,storage_path text);
+        create table gallery_storage_cleanup(owner_id uuid);
+        alter table event_media add column gallery_thumbnail_path text;`);
+      await sql(migration("202612110001_naver_signup_settings.sql"));
+      await sql("set role fixture_migration; "+migration("202612110004_review_refresh_cooldown.sql")+"; reset role;");
+      await sql(migration("202612130001_smartstore_sync_recovery.sql"));
+      const functionSecurity = "select proowner::text,proacl::text,prosecdef::text,proconfig::text from pg_proc where oid='public.smartstore_grant_recipient_order(text,uuid,timestamptz)'::regprocedure;";
+      const before = await sql(functionSecurity);
+      await sql(migration("202612140001_account_withdrawal.sql"));
+      assert.equal(await sql(functionSecurity),before);
+    }
     assert.equal(await sql("select has_function_privilege('authenticated','public.smartstore_review_decide(uuid,uuid,uuid,text,text,timestamptz,boolean)','execute'),has_function_privilege('anon','public.smartstore_review_decide(uuid,uuid,uuid,text,text,timestamptz,boolean)','execute'),has_function_privilege('service_role','public.smartstore_review_decide(uuid,uuid,uuid,text,text,timestamptz,boolean)','execute');"),"f|f|t");
     const buyer=randomUUID(), other=randomUUID(), admin=randomUUID();
     const key="a".repeat(64), otherKey="b".repeat(64);
@@ -556,7 +584,7 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     async function confirmPurchase(id) {
       await sql(`update smartstore_orders set order_status='PURCHASE_DECIDED',confirmed_at=clock_timestamp(),checked_at=clock_timestamp() where product_order_id='${id}';`);
     }
-    await sql("set role fixture_migration; "+migration("202612110004_review_refresh_cooldown.sql")+"; reset role;");
+    if (!withdrawalGate) await sql("set role fixture_migration; "+migration("202612110004_review_refresh_cooldown.sql")+"; reset role;");
     await reviewPurchase("400");
     const reserveReview=(id,who=reviewer)=>"select smartstore_reserve_review_refresh('"+who+"','"+id+"')->>'allowed';";
     assert.equal(await sql(reserveReview("400",other)),"null");
@@ -712,12 +740,12 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     assert.equal(await sql("select has_function_privilege('authenticated','public.smartstore_begin_dispatch(text,uuid)','execute')"),"f");
 
     // The pre-existing duplicates must survive installation and remain login-capable.
-    await sql("alter table auth.users add column email text");
+    if (!withdrawalGate) await sql("alter table auth.users add column email text");
     const signup=(id,name="홍 길동",mobile="010-1234-5678") =>
       "insert into auth.users(id,email,raw_user_meta_data) values(gen_random_uuid(),'naver-"+id+"@accounts.dear-day.com','"+
       JSON.stringify({name,mobile})+"');";
     await sql(signup("a")+signup("b"));
-    await sql(migration("202612110001_naver_signup_settings.sql"));
+    if (!withdrawalGate) await sql(migration("202612110001_naver_signup_settings.sql"));
     await sql(migration("202612110002_naver_signup_guard.sql"));
     for(const id of ["a","b"]) assert.equal(await sql("select naver_login_access('naver-"+id+"@accounts.dear-day.com')->>'user_id' is not null"),"t");
     await assert.rejects(sql(signup("closed","이름")),/NAVER_SIGNUP_CLOSED/);
@@ -756,6 +784,7 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       const context = await browser.newContext({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390});
       const events = [];
       let confirmed = false;
+      let followUp = false;
       await context.route("**/*", route => {
         const req = route.request(), url = req.url();
         if (url === target) { events.push("purchase"); return route.fulfill({body:"isolated checkout"}); }
@@ -764,7 +793,8 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
           return route.fulfill({json:{url:target,syncEnabled:true,ticket:req.method()==="POST"?"fixture-ticket":null}});
         }
         if (url.endsWith("/api/smartstore/orders")) {
-          if(req.method()==="GET"){events.push("read");return route.fulfill({json:{enabled:true,orders:[],pending:false}});}
+          if(req.method()==="GET"){events.push("read");return route.fulfill({json:{enabled:true,orders:[],pending:false,
+            ...(followUp ? {followUpTicket:"fixture-ticket"} : {})}});}
           assert.equal(req.method(),"POST");
           assert.equal(req.postDataJSON().ticket,"fixture-ticket");
           events.push("refresh");
@@ -806,13 +836,17 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       await page.evaluate(()=>{window.dispatchEvent(new Event("focus"));document.dispatchEvent(new Event("visibilitychange"));});
       await page.waitForFunction(()=>window.refreshCount===1,undefined,{timeout:8000});
       assert.equal(events.filter(event=>event==="refresh").length,1);
-      assert.equal(await page.evaluate(()=>window.purchaseState),"checking");
+      await page.waitForFunction(()=>window.purchaseState==="retrying",undefined,{timeout:8000});
       confirmed = true;
       await page.evaluate(()=>refreshSmartstoreOrders(20000,activePurchaseTicket()));
       assert.equal(await page.evaluate(()=>window.purchaseState),"confirmed");
       await page.evaluate(()=>checkSmartstoreOnVisit());
       assert.equal(events.filter(event=>event==="read").length,1);
       assert.equal(events.filter(event=>event==="refresh").length,2);
+      followUp = true;
+      await page.evaluate(()=>checkSmartstoreOnVisit());
+      assert.equal(events.filter(event=>event==="refresh").length,3);
+      assert.equal(await page.evaluate(()=>window.purchaseState),"confirmed");
       assert.equal(await page.locator("input").inputValue(),"draft");
       assert.equal(page.url(),"http://fixture.local/");
       await context.close();
@@ -827,11 +861,11 @@ test("administrator page: actual JSX with isolated product and order endpoints",
   const { chromium } = await import("playwright-core");
   const esbuild = createRequire(import.meta.url)(esbuildDir);
   const bundle = await esbuild.build({
-    stdin:{contents:'import React from "react"; import {createRoot} from "react-dom/client"; import Page from "./app/admin/smartstore/page.js"; createRoot(document.getElementById("root")).render(<Page/>);',loader:"jsx",resolveDir:process.cwd()},
+    stdin:{contents:'import React from "react"; import {createRoot} from "react-dom/client"; import Page from "./app/admin/smartstore/page.js"; import CreditBalance from "./components/credit-balance.js"; createRoot(document.getElementById("root")).render(location.pathname==="/credits"?<CreditBalance variant="editor"/>:<Page/>);',loader:"jsx",resolveDir:process.cwd()},
     bundle:true,write:false,jsx:"automatic",loader:{".js":"jsx"},
     plugins:[{name:"local-auth-fixture",setup(build) {
       build.onResolve({filter:/lib\/supabase\/browser$/},()=>({path:"local-auth",namespace:"fixture"}));
-      build.onLoad({filter:/local-auth/,namespace:"fixture"},()=>({contents:'export const getSupabaseBrowserClient=()=>({auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}});'}));
+      build.onLoad({filter:/local-auth/,namespace:"fixture"},()=>({contents:'export const sessionFetch=(...args)=>fetch(...args); export const getSupabaseBrowserClient=()=>({auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}});'}));
     }}],
   });
   const browser = await chromium.launch({executablePath:chrome,headless:true});
@@ -850,6 +884,7 @@ test("administrator page: actual JSX with isolated product and order endpoints",
       assert.equal(request.headers().authorization,"Bearer fixture");
       if (request.method()==="POST") {
         const body=request.postDataJSON(); requests.push(body);
+        if(body.action==="sync") return route.fulfill({json:{status:"synced",segments:3,remainingSeconds:0,from:"2026-12-10T04:00:00Z",to:"2026-12-13T03:55:55Z",created:1,refreshed:2,held:0,grants:1,units:1,sent:1,dispatchFailed:0}});
         if(body.action==="product") Object.assign(product,body.product);
         if(body.action==="batch") Object.assign(batch,{batch_enabled:body.enabled,batch_interval_minutes:body.intervalMinutes});
         if(body.action==="retry"){
@@ -897,6 +932,28 @@ test("administrator page: actual JSX with isolated product and order endpoints",
     await page.getByRole("status").filter({hasText:"동기화 완료"}).waitFor();
     assert.ok(requests.some(r=>r.id==="800"&&r.filter==="pending"));
     assert.ok(requests.some(r=>r.action==="sync"));
+    const report = page.getByLabel("동기화 상세 결과");
+    await report.getByText(/3개 구간 처리 · 남은 범위 0분/).waitFor();
+    const captures = process.env.TEST_SMARTSTORE_SCREENSHOT_DIR;
+    if (captures) {
+      await report.screenshot({path:captures+"/smartstore-admin-sync.png"});
+      const mobile = await browser.newPage({viewport:{width:390,height:620},isMobile:true,hasTouch:true});
+      await mobile.route("**/*",route=>{
+        const pathname = new URL(route.request().url()).pathname;
+        if (pathname === "/api/credits") return route.fulfill({json:{balance:0}});
+        if (pathname === "/naver-smartstore-icon.svg") return route.fulfill({path:"public/naver-smartstore-icon.svg"});
+        if (pathname === "/credits") return route.fulfill({contentType:"text/html; charset=utf-8",body:'<meta name="viewport" content="width=device-width"><div id="root"></div>'});
+        return route.abort();
+      });
+      await mobile.goto("http://fixture.local/credits");
+      await mobile.addScriptTag({content:bundle.outputFiles[0].text});
+      await mobile.getByText("발행 가능 0회").waitFor();
+      await mobile.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"retrying"})));
+      await mobile.getByRole("status").filter({hasText:"결제 정보가 확인되는 데 시간이 걸릴 수 있습니다."}).waitFor();
+      await mobile.waitForFunction(()=>document.querySelector(".dd-credit-editor-purchase img").naturalWidth>0);
+      await mobile.locator("#my-credits").screenshot({path:captures+"/smartstore-customer-check.png"});
+      await mobile.close();
+    }
     await page.getByLabel("정기 조회 사용").check();
     await page.getByLabel("실행 간격(분)").fill("120");
     await page.getByRole("button",{name:"정기 조회 설정 저장"}).click();
