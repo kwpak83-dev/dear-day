@@ -44,10 +44,8 @@ async function purchase(request, record) {
     (products.data.length === 1 ? products.data[0] : products.data.find(p => p.event_kind === "wedding"));
   url = productUrl(selection?.purchase_url);
   if (record && url) {
-    const intent = await db.rpc("smartstore_open_purchase", { p_user: data.user.id, p_channel: selection.channel_id });
+    const intent = await db.rpc("smartstore_open_purchase_v3", { p_user: data.user.id, p_channel: selection.channel_id });
     if (intent.error) return response(503);
-    // An existing entry for another product still permits checkout; the ordinary
-    // sync and administrator lookup can pick it up without issuing a second ticket.
     ticket = intent.data;
   }
   return url ? response(200, { url, syncEnabled: catalog, ticket }) : response(404);

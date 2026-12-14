@@ -789,7 +789,7 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       let attempts = 0;
       let retryAfter = 30000;
       const lookup = () => ({enabled:true,orders:[],pending:false,purchaseTicket:"fixture-ticket",
-        purchaseAttempts:attempts,purchaseRetryAfterMs:retryAfter,purchaseConfirmed:confirmed,
+        purchaseReturned:attempts>0,purchaseAutomaticDone:attempts>0,purchaseRetryAfterMs:retryAfter,purchaseConfirmed:confirmed,
         purchaseExpiresAt:Date.now()+1800000});
       await context.route("**/*", route => {
         const req = route.request(), url = req.url();
@@ -805,7 +805,7 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
           assert.equal(req.postDataJSON().ticket,"fixture-ticket");
           events.push("refresh");
           attempts++;
-          return route.fulfill({json:lookup()});
+          return route.fulfill({json:{...lookup(),sync:{status:confirmed?"granted":"checked"}}});
         }
         if (!url.startsWith("http://fixture.local/")) return route.abort();
         return route.fulfill({contentType:"text/html; charset=utf-8",body:
@@ -856,7 +856,6 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
         Object.defineProperty(document,"hidden",{configurable:true,value:false});
         document.dispatchEvent(new Event("visibilitychange"));
       });
-      await page.waitForFunction(()=>window.refreshCount===2,undefined,{timeout:8000});
       assert.equal(await page.evaluate(()=>window.purchaseState),"waiting");
       assert.equal(events.filter(event=>event==="refresh").length,1);
       await page.evaluate(()=>{
@@ -874,9 +873,11 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       assert.equal(events.filter(event=>event==="refresh").length,1);
       confirmed = true;
       await page.clock.fastForward(6000);
+      assert.equal(events.filter(event=>event==="refresh").length,1);
+      await page.evaluate(()=>manuallyRefreshSmartstoreOrders("fixture-ticket"));
       await page.waitForFunction(()=>window.purchaseState==="confirmed",undefined,{timeout:8000});
       await page.evaluate(()=>checkSmartstoreOnVisit());
-      assert.equal(events.filter(event=>event==="read").length,3);
+      assert.equal(events.filter(event=>event==="read").length,2);
       assert.equal(events.filter(event=>event==="refresh").length,2);
       followUp = true;
       await page.evaluate(()=>checkSmartstoreOnVisit());
@@ -890,7 +891,7 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
 });
 
 const esbuildDir = process.env.TEST_ESBUILD_DIR;
-test("customer purchase controls share countdown, exhausted and paid states across profile and editor", {
+test("customer purchase controls share countdown, support and paid states across profile and editor", {
   skip: !chrome || !esbuildDir, timeout: 30000,
 }, async () => {
   const { chromium } = await import("playwright-core");
@@ -922,7 +923,7 @@ test("customer purchase controls share countdown, exhausted and paid states acro
       page.setDefaultTimeout(6000);
       const errors=[];
       page.on("pageerror",error=>errors.push(error.message));
-      const state={purchaseAttempts:2,purchaseRetryAfterMs:1500,purchaseConfirmed:false};
+      const state={purchaseManualAttempts:2,purchaseReturned:false,purchaseRetryAfterMs:1500,purchaseConfirmed:false};
       let requests=0;
       await page.route("**/*",route=>{
         const request=route.request(), url=new URL(request.url());
@@ -931,8 +932,9 @@ test("customer purchase controls share countdown, exhausted and paid states acro
         if (url.pathname==="/api/smartstore/orders") {
           if (request.method()==="POST") {
             assert.equal(request.postDataJSON().ticket,"fixture-ticket");
+            assert.equal(request.postDataJSON().mode,"manual");
             requests++;
-            Object.assign(state,{purchaseAttempts:3,purchaseRetryAfterMs:30000});
+            Object.assign(state,{purchaseManualAttempts:2+requests,purchaseRetryAfterMs:1500});
           }
           return route.fulfill({json:{enabled:true,orders:[],purchaseTicket:"fixture-ticket",
             purchaseExpiresAt:Date.now()+120000,...state}});
@@ -947,9 +949,12 @@ test("customer purchase controls share countdown, exhausted and paid states acro
       await page.goto(`http://fixture.local/${name}`);
       await boot();
       assert.deepEqual(errors,[]);
-      const button=page.getByRole("button",{name:/구매내역 확인/});
+      const button=page.getByRole("button",{name:/구매 내역 확인/});
+      assert.equal(await button.count(),0);
+      state.purchaseReturned=true;
+      await page.evaluate(()=>window.readPurchase());
       await button.waitFor();
-      assert.match(await button.innerText(),/2\/3회 · [12]초/);
+      assert.match(await button.innerText(),/[12]초/);
       assert.equal(await button.isDisabled(),true);
       await page.evaluate(()=>window.dispatchEvent(new CustomEvent("dearday:smartstore-purchase",{detail:"checking"})));
       await page.getByText("구매 내역을 확인 중이에요. 초대장은 계속 편집할 수 있어요.").waitFor();
@@ -960,14 +965,14 @@ test("customer purchase controls share countdown, exhausted and paid states acro
       assert.equal(await button.isDisabled(),true);
       await button.click();
       assert.equal(requests,1);
-      const exhausted=page.getByRole("button",{name:"구매내역 확인 (3/3회)"});
-      await exhausted.waitFor();
-      assert.equal(await exhausted.isDisabled(),true);
-      assert.equal(await page.getByRole("link",{name:"문의하기"}).getAttribute("href"),"/my-inquiries");
+      const support=page.getByRole("link",{name:"문의하기"});
+      await support.waitFor();
+      assert.equal(await support.getAttribute("href"),"/my-inquiries");
+      await button.click(); // A fourth manual check is allowed after the countdown.
+      assert.equal(requests,2);
       state.purchaseConfirmed=true;
       await page.evaluate(()=>window.readPurchase());
-      await page.getByText("이용권 지급이 완료되었어요.").waitFor();
-      assert.equal(await button.count(),0);
+      await button.waitFor({state:"detached"});
       await page.close();
     }
   } finally { await browser.close(); }

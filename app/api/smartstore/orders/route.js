@@ -1,9 +1,9 @@
 import { authenticateInquiry, inquiryJson as json } from "../../../../lib/inquiry-auth";
 import { recipientAutoEnabled, syncOrders, testUser } from "../../../../lib/smartstore/orders";
-import { PURCHASE_LOOKUP_INTERVAL_MS, PURCHASE_LOOKUP_LIMIT } from "../../../../lib/smartstore/purchase-policy";
+import { PURCHASE_LOOKUP_INTERVAL_MS } from "../../../../lib/smartstore/purchase-policy";
 
 async function purchaseState(db, userId, ticket) {
-  const query = db.from("smartstore_purchase_intents").select("opened_at,channel_id,ticket,attempts,last_attempt_at,follow_up_at")
+  const query = db.from("smartstore_purchase_intents").select("opened_at,channel_id,ticket,attempts,last_attempt_at,follow_up_at,lookup_v3,returned_at,return_auto_at,manual_attempts")
     .eq("user_id", userId);
   if (ticket) query.eq("ticket", ticket);
   const { data: purchase, error } = await query.maybeSingle();
@@ -42,7 +42,9 @@ async function handle(request, refresh) {
     } else if (typeof ticket !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ticket)) {
       return json({ error: "구매 확인 요청이 올바르지 않아요." }, 400);
     } else {
-      intent = { userId: auth.user.id, ticket };
+      if (body.mode != null && !["automatic", "manual", "follow_up"].includes(body.mode))
+        return json({ error: "구매 확인 방식이 올바르지 않아요." }, 400);
+      intent = { userId: auth.user.id, ticket, mode: body.mode ?? "automatic" };
     }
     readOnly = body.readOnly === true;
   }
@@ -52,6 +54,8 @@ async function handle(request, refresh) {
       try {
         const state = intent.ticket && await purchaseState(auth.db, auth.user.id, intent.ticket);
         if (state?.confirmed || state?.held) sync = { status: state.confirmed ? "granted" : "held" };
+        else if (intent.mode === "follow_up" && (!state?.late || state.purchase.lookup_v3))
+          sync = { status: "not_eligible" };
         else {
           if (!intent.ticket) {
             const match = await auth.db.rpc("smartstore_reconcile_recipient", { p_user: auth.user.id });
@@ -92,28 +96,32 @@ async function handle(request, refresh) {
     let purchaseExpiresAt;
     let purchaseRetryAfterMs;
     let purchaseTicket;
-    let purchaseAttempts;
+    let purchaseManualAttempts;
+    let purchaseReturned;
+    let purchaseAutomaticDone;
     {
       const { purchase, expiresAt } = state;
       if (purchase) {
         const now = Date.now();
         purchaseConfirmed = Boolean(state.confirmed);
         purchaseHeld = Boolean(state.held);
-        purchaseExpiresAt = expiresAt;
+        purchaseExpiresAt = Date.parse(purchase.opened_at) + 7 * 86400000;
         purchaseTicket = purchase.ticket;
-        purchaseAttempts = purchase.attempts;
+        const legacyReturn = !purchase.lookup_v3 && (purchase.attempts > 0 || purchase.follow_up_at);
+        purchaseReturned = Boolean(purchase.returned_at || legacyReturn);
+        purchaseAutomaticDone = Boolean(purchase.return_auto_at || legacyReturn);
+        purchaseManualAttempts = purchase.manual_attempts ?? 0;
         purchaseRetryAfterMs = purchase.last_attempt_at ? Math.max(0, Date.parse(purchase.last_attempt_at) + PURCHASE_LOOKUP_INTERVAL_MS - now) : 0;
-        if (intent?.ticket && !state.late && !purchaseConfirmed && !purchaseHeld && purchase.attempts >= PURCHASE_LOOKUP_LIMIT &&
-            !["capacity", "expired"].includes(sync?.status)) sync = { status: "exhausted" };
-        if (!intent && !purchaseConfirmed && !purchaseHeld && now < expiresAt && purchase.attempts > 0 &&
-            purchase.attempts < PURCHASE_LOOKUP_LIMIT) resumeTicket = purchase.ticket;
-        if (!intent && !purchaseConfirmed && !purchaseHeld && state.late && !purchase.follow_up_at &&
-            now - Date.parse(purchase.opened_at) <= 7 * 86400000) followUpTicket = purchase.ticket;
+        if (!intent && !purchaseConfirmed && !purchaseHeld && now < purchaseExpiresAt) {
+          if (purchaseReturned && !purchaseAutomaticDone) resumeTicket = purchase.ticket;
+          if (!purchase.lookup_v3 && now >= expiresAt && !purchase.follow_up_at) followUpTicket = purchase.ticket;
+        }
       }
     }
     const byId = new Map(grants.data.map(grant => [grant.id, grant]));
     return json({ enabled: true, pending: pending.count > 0, purchaseConfirmed, purchaseHeld, purchaseExpiresAt,
-      purchaseTicket, purchaseAttempts, purchaseRetryAfterMs, resumeTicket, followUpTicket, resumeRecipient, sync, orders: orders.data.map(order => {
+      purchaseTicket, purchaseManualAttempts, purchaseReturned, purchaseAutomaticDone, purchaseRetryAfterMs,
+      resumeTicket, followUpTicket, resumeRecipient, sync, orders: orders.data.map(order => {
       const grant = byId.get(order.grant_id);
       return { name: order.snapshot.name, amount: order.snapshot.paidAmount, purchasedAt: order.paid_at,
         granted: grant?.quantity, remaining: grant?.remaining, used: spends.data.filter(row => row.grant_id === order.grant_id)

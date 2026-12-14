@@ -281,5 +281,40 @@ test("recovery migration enforces spaced priority attempts with legacy compatibi
     await sql(`update smartstore_purchase_intents set opened_at=now()-interval '2 minutes'
       where user_id='${third}'`);
     assert.notEqual(await value(`select smartstore_open_purchase('${third}','300')`), settledTicket);
+
+    await migration("202612140007_smartstore_purchase_return_policy.sql");
+    await release();
+    const open = () => value(`select smartstore_open_purchase_v3('${target}','300')`);
+    const lookup = (t, automatic) => value(
+      `select smartstore_begin_customer_lookup('${lease}','${target}','${t}',${automatic})->>'status'`);
+    const advance = async () => {
+      await release();
+      await sql("update smartstore_purchase_intents set last_attempt_at=now()-interval '31 seconds'");
+    };
+    await advance();
+    const newest = await open();
+    assert.equal(await lookup(newest,false),"not_returned");
+    assert.equal(await lookup(newest,true),"leased");
+    assert.equal(await value(`select manual_attempts from smartstore_purchase_intents where user_id='${target}'`),0);
+    assert.equal(await lookup(newest,true),"exhausted");
+    await release();
+    assert.equal(await lookup(newest,false),"waiting");
+    for (let n=0; n<4; n++) {
+      await advance();
+      assert.equal(await lookup(newest,false),"leased");
+    }
+    assert.equal(await value(`select manual_attempts from smartstore_purchase_intents where user_id='${target}'`),4);
+    const reopened = await open();
+    assert.notEqual(reopened,newest);
+    await release();
+    assert.equal(await lookup(newest,true),"expired");
+    assert.equal(await lookup(reopened,true),"waiting");
+    await advance();
+    // Old MAIN's v2 RPC can finish this return, but cannot lease it a second time.
+    const rollback = () => value(`select smartstore_begin_priority_v2('${lease}','${target}','${reopened}')->>'status'`);
+    assert.equal(await rollback(),"leased");
+    await advance();
+    assert.equal(await rollback(),"exhausted");
+    assert.equal(await value(`select manual_attempts from smartstore_purchase_intents where user_id='${target}'`),0);
   } finally { await db.close(); }
 });
