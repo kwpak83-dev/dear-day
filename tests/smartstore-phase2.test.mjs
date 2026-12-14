@@ -921,9 +921,11 @@ test("customer purchase controls share countdown, support and paid states across
     for (const [name,width] of [["profile",1366],["editor",390]]) {
       const page=await browser.newPage({viewport:{width,height:780}});
       page.setDefaultTimeout(6000);
+      await page.clock.install();
       const errors=[];
       page.on("pageerror",error=>errors.push(error.message));
       const state={purchaseManualAttempts:2,purchaseReturned:false,purchaseRetryAfterMs:1500,purchaseConfirmed:false};
+      const purchaseExpiresAt=Date.now()+7*86400000;
       let requests=0;
       await page.route("**/*",route=>{
         const request=route.request(), url=new URL(request.url());
@@ -937,7 +939,7 @@ test("customer purchase controls share countdown, support and paid states across
             Object.assign(state,{purchaseManualAttempts:2+requests,purchaseRetryAfterMs:1500});
           }
           return route.fulfill({json:{enabled:true,orders:[],purchaseTicket:"fixture-ticket",
-            purchaseExpiresAt:Date.now()+120000,...state}});
+            purchaseExpiresAt,...state}});
         }
         if (url.pathname===`/${name}`) return route.fulfill({contentType:"text/html",body:"<main></main>"});
         return route.abort();
@@ -952,6 +954,7 @@ test("customer purchase controls share countdown, support and paid states across
       const button=page.getByRole("button",{name:/구매 내역 확인/});
       assert.equal(await button.count(),0);
       state.purchaseReturned=true;
+      state.purchaseVisibleUntil=await page.evaluate(()=>Date.now()+30*60000);
       await page.evaluate(()=>window.readPurchase());
       await button.waitFor();
       assert.match(await button.innerText(),/[12]초/);
@@ -970,6 +973,19 @@ test("customer purchase controls share countdown, support and paid states across
       assert.equal(await support.getAttribute("href"),"/my-inquiries");
       await button.click(); // A fourth manual check is allowed after the countdown.
       assert.equal(requests,2);
+      await page.clock.fastForward(30*60000);
+      await button.waitFor({state:"detached"});
+      await support.waitFor({state:"detached"});
+      assert.equal(await page.getByText(/결제 완료 후 30초 정도/).count(),0);
+      await page.reload();
+      await boot();
+      assert.equal(await button.count(),0);
+      assert.equal(await support.count(),0);
+      state.purchaseVisibleUntil=await page.evaluate(()=>Date.now()+30*60000);
+      state.purchaseManualAttempts=0;
+      state.purchaseRetryAfterMs=0;
+      await page.evaluate(()=>window.readPurchase());
+      await button.waitFor();
       state.purchaseConfirmed=true;
       await page.evaluate(()=>window.readPurchase());
       await button.waitFor({state:"detached"});

@@ -26,25 +26,27 @@ export default function SmartstorePurchaseCheck() {
 
   const retryAt = data?.purchaseRetryAt || 0;
   const expiresAt = data?.purchaseExpiresAt || 0;
+  const visibleUntil = data?.purchaseVisibleUntil || 0;
   useEffect(() => {
-    if (!expiresAt) return;
+    if (!visibleUntil) return;
     const updateTime = () => setNow(Date.now());
     document.addEventListener("visibilitychange", updateTime);
-    const expires = setTimeout(updateTime, Math.max(0, expiresAt - Date.now()));
+    const expires = setTimeout(updateTime, Math.max(0, visibleUntil - Date.now()));
     const countdown = retryAt > Date.now() ? setInterval(() => {
       updateTime();
-      if (Date.now() >= retryAt) clearInterval(countdown);
+      if (Date.now() >= Math.min(retryAt, visibleUntil)) clearInterval(countdown);
     }, 1000) : null;
     return () => {
       document.removeEventListener("visibilitychange", updateTime);
       clearTimeout(expires);
       clearInterval(countdown);
     };
-  }, [retryAt, expiresAt]);
+  }, [retryAt, visibleUntil]);
 
   const automatic = status === "checking";
   const opening = status === "opened";
   const confirmed = !opening && (status === "confirmed" || data?.purchaseConfirmed);
+  const displayExpired = data?.purchaseReturned && (!now || now >= visibleUntil);
   const held = !opening && (status === "held" || data?.purchaseHeld);
   const attempts = data?.purchaseManualAttempts ?? 0;
   const hasTicket = Boolean(data?.purchaseTicket);
@@ -53,7 +55,8 @@ export default function SmartstorePurchaseCheck() {
   const seconds = Math.max(0, Math.ceil((retryAt - now) / 1000));
   const support = !opening && !automatic && (held || attempts >= PURCHASE_SUPPORT_THRESHOLD ||
     (data?.purchaseReturned && hasTicket && now >= expiresAt));
-  if (confirmed || (!data?.purchaseReturned && !opening && !automatic && !held)) return null;
+  if (confirmed || (!opening && displayExpired) ||
+      (!data?.purchaseReturned && !opening && !automatic)) return null;
 
   async function check() {
     setBusy(true);

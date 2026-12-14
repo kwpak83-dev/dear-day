@@ -149,6 +149,8 @@ test("customer purchase state restores the 30 second countdown and manual failur
   assert.equal(first.purchaseManualAttempts,3);
   assert.equal(first.purchaseReturned,true);
   assert.equal(first.purchaseAutomaticDone,true);
+  assert.equal(first.purchaseVisibleUntil,Date.parse(calls.intent.returned_at)+30*60000);
+  assert.equal(first.purchaseExpiresAt,Date.parse(calls.intent.opened_at)+7*86400000);
   assert.ok(first.purchaseRetryAfterMs>23000 && first.purchaseRetryAfterMs<=25000);
   assert.equal((await read()).purchaseManualAttempts,3);
   assert.equal((await post({ticket,mode:"manual"})).sync.status,"waiting");
@@ -156,8 +158,11 @@ test("customer purchase state restores the 30 second countdown and manual failur
   assert.equal((await read()).resumeTicket,undefined);
   const discover = await post({discover:true});
   assert.equal(discover.purchaseManualAttempts,3);
+  assert.equal(discover.purchaseVisibleUntil,first.purchaseVisibleUntil);
   assert.equal(discover.sync.status,"waiting");
   assert.equal(calls.filter(c=>c.path.endsWith("/smartstore_reserve_api_call")).length,0);
+  calls.intent.returned_at=new Date(Date.parse(calls.intent.returned_at)+60000).toISOString();
+  assert.equal((await read()).purchaseVisibleUntil,first.purchaseVisibleUntil+60000);
 });
 
 function naverLogin(){

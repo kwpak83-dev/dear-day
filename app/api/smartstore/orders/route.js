@@ -1,6 +1,6 @@
 import { authenticateInquiry, inquiryJson as json } from "../../../../lib/inquiry-auth";
 import { recipientAutoEnabled, syncOrders, testUser } from "../../../../lib/smartstore/orders";
-import { PURCHASE_LOOKUP_INTERVAL_MS } from "../../../../lib/smartstore/purchase-policy";
+import { PURCHASE_LOOKUP_INTERVAL_MS, PURCHASE_RETURN_DISPLAY_MS } from "../../../../lib/smartstore/purchase-policy";
 
 async function purchaseState(db, userId, ticket) {
   const query = db.from("smartstore_purchase_intents").select("opened_at,channel_id,ticket,attempts,last_attempt_at,follow_up_at,lookup_v3,returned_at,return_auto_at,manual_attempts")
@@ -98,6 +98,7 @@ async function handle(request, refresh) {
     let purchaseTicket;
     let purchaseManualAttempts;
     let purchaseReturned;
+    let purchaseVisibleUntil;
     let purchaseAutomaticDone;
     {
       const { purchase, expiresAt } = state;
@@ -109,6 +110,10 @@ async function handle(request, refresh) {
         purchaseTicket = purchase.ticket;
         const legacyReturn = !purchase.lookup_v3 && (purchase.attempts > 0 || purchase.follow_up_at);
         purchaseReturned = Boolean(purchase.returned_at || legacyReturn);
+        // Legacy tickets have no immutable return timestamp. Use their original
+        // opening time so a later lookup cannot extend the display period.
+        if (purchaseReturned) purchaseVisibleUntil =
+          Date.parse(purchase.returned_at || purchase.opened_at) + PURCHASE_RETURN_DISPLAY_MS;
         purchaseAutomaticDone = Boolean(purchase.return_auto_at || legacyReturn);
         purchaseManualAttempts = purchase.manual_attempts ?? 0;
         purchaseRetryAfterMs = purchase.last_attempt_at ? Math.max(0, Date.parse(purchase.last_attempt_at) + PURCHASE_LOOKUP_INTERVAL_MS - now) : 0;
@@ -120,7 +125,7 @@ async function handle(request, refresh) {
     }
     const byId = new Map(grants.data.map(grant => [grant.id, grant]));
     return json({ enabled: true, pending: pending.count > 0, purchaseConfirmed, purchaseHeld, purchaseExpiresAt,
-      purchaseTicket, purchaseManualAttempts, purchaseReturned, purchaseAutomaticDone, purchaseRetryAfterMs,
+      purchaseTicket, purchaseManualAttempts, purchaseReturned, purchaseVisibleUntil, purchaseAutomaticDone, purchaseRetryAfterMs,
       resumeTicket, followUpTicket, resumeRecipient, sync, orders: orders.data.map(order => {
       const grant = byId.get(order.grant_id);
       return { name: order.snapshot.name, amount: order.snapshot.paidAmount, purchasedAt: order.paid_at,
