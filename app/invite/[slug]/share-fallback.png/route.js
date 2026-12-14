@@ -12,7 +12,7 @@ export async function GET(_request, { params }) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !key) return new Response(null, { status: 404 });
   const client = createClient(supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: event } = await client.from("events")
+  const { data: event } = await client.from("public_invitation_events")
     .select("status,settings,cover_image_url,hero_preset_id,template_id,template_version_id")
     .eq("slug", slug).eq("status", "published").maybeSingle();
   if (!event || event.settings?.kakaoShareImageUrl) return new Response(null, { status: 404 });
@@ -44,7 +44,7 @@ export async function GET(_request, { params }) {
     const foreground = await sharp(source).rotate().resize(1200, 630, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
     const png = await sharp(background).composite([{ input: foreground, left: 0, top: 0 }]).png().toBuffer();
     return new Response(png, {
-      headers: { "Content-Type": "image/png", "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
+      headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },
     });
   } catch (error) {
     console.error("[share-fallback] image processing failed", error);

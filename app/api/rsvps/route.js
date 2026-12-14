@@ -59,7 +59,7 @@ function validateFields(fields, event) {
   return "";
 }
 async function getEvent(supabase, slug) {
-  const { data, error } = await supabase.from("events").select("id,kind,status,starts_at,service_expires_at,grace_ends_at,retention_v2,settings").eq("slug", slug).eq("status", "published").maybeSingle();
+  const { data, error } = await supabase.from("public_invitation_events").select("id,kind,status,starts_at,service_expires_at,grace_ends_at,retention_v2,settings").eq("slug", slug).eq("status", "published").maybeSingle();
   if (error) return { error: "초대장을 확인하지 못했어요.", status: 500 };
   if (!data) return { error: "공개된 초대장을 찾지 못했어요.", status: 404 };
   if (isPublicPeriodExpired(data)) return { error: "초대장 이용기간이 종료되어 참석 여부를 처리할 수 없어요.", status: 410 };

@@ -43,13 +43,15 @@ function withTopAlignedHeroFallback(selected, settings, hero, slug, updatedAt) {
   return { ...selected, fallbackImageUrl: selected.imageUrl, imageUrl: `${origin}/invite/${encodeURIComponent(slug)}/share-fallback.png${version}`, imageWidth: 1200, imageHeight: 630 };
 }
 
+export const dynamic = "force-dynamic";
+
 const loadPublicEvent = cache(async (slug) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceRoleKey) notFound();
   const supabase = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const columns = "id,owner_id,updated_at,status,kind,template_id,template_version_id,hero_preset_id,starts_at,service_expires_at,grace_ends_at,cover_image_url,settings";
-  const selectEvent = (fields) => supabase.from("events").select(fields).eq("slug", slug).in("status", ["published", "suspended"]).limit(1);
+  const selectEvent = (fields) => supabase.from("public_invitation_events").select(fields).eq("slug", slug).in("status", ["published", "suspended"]).limit(1);
   let { data: events, error } = await selectEvent(`${columns},retention_v2`);
   if (error?.code === "42703" && /\bretention_v2\b/.test(error.message || "")) {
     console.warn("Public invitation lookup using legacy schema:", error.code);
