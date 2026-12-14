@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
-import { checkSmartstoreOnVisit, manuallyRefreshSmartstoreOrders } from "../lib/smartstore-config";
+import { checkSmartstoreOnVisit } from "../lib/smartstore-config";
+import SmartstorePurchaseCheck from "./smartstore-purchase-check";
 
 export default function SmartstorePurchases() {
   const [data, setData] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const update = event => setData(event.detail);
@@ -13,16 +13,12 @@ export default function SmartstorePurchases() {
     return () => window.removeEventListener("dearday:smartstore-refresh", update);
   }, []);
   if (!data?.enabled) return null;
-  async function refresh() {
-    setBusy(true);
-    await manuallyRefreshSmartstoreOrders();
-    setBusy(false);
-  }
   const date = (value, time = false) => value ? new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit",...(time?{hour:"2-digit",minute:"2-digit",hourCycle:"h23"}:{})}).format(new Date(value)).replace(/-/g,".") : "—";
   const status = order => order.refunded ? "환불 완료" : order.refundLocked ? "환불 처리 중" : ["CANCELED","RETURNED"].includes(order.status) ? "취소/반품 확인" : order.granted == null ? "지급 확인 중" : "지급 완료";
   const quantity = value => value == null ? "—" : value+"개";
   return <section aria-label="스마트스토어 구매 내역" className="sp-panel">
-    <header className="sp-header"><h2>스마트스토어 구매 내역</h2><button type="button" disabled={busy} onClick={refresh}>{busy ? "확인 중…" : "↻ 구매내역 확인"}</button></header>
+    <header className="sp-header"><h2>스마트스토어 구매 내역</h2></header>
+    <SmartstorePurchaseCheck />
     {data.sync?.status === "waiting" && <p role="status">최근 조회 기록이 있어요. 저장된 내역을 표시합니다.</p>}
     {data.sync?.status === "checked" && !data.pending && !data.orders.length && <p role="status">확인된 구매가 아직 없어요. 오래된 주문이나 계속 확인되지 않는 주문은 고객 문의로 알려주세요.</p>}
     {data.pending && <p role="status">구매를 확인했어요. 주문서의 받는 분과 디어데이 회원정보를 확인하고 있어요.</p>}
