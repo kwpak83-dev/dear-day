@@ -135,6 +135,8 @@ test("withdrawal completes with published invitations and production gallery own
       create table admin_invitation_access_logs(owner_id uuid);
       alter table events add primary key (id);
       alter table event_media add foreign key(event_id) references events(id) on delete cascade;
+      alter table credit_ledger add column event_id uuid references events(id) on delete set null,
+        add foreign key(user_id) references auth.users(id) on delete cascade;
       alter table events add column retention_v2 boolean default false,
         add column retention_delete_eligible boolean default false, add column published_at timestamptz,
         add column starts_at timestamptz, add column service_expires_at timestamptz,
@@ -142,7 +144,9 @@ test("withdrawal completes with published invitations and production gallery own
       alter table invitation_deletion_audit add column event_id uuid, add column outcome text, add column details text,
         add column storage_cleanup_eligible boolean, add column event_kind text, add column source_status text,
         add column photo_cleanup_holds jsonb;
-      create function auth.role() returns text language sql as $$ select 'service_role'::text $$;
+      create function auth.role() returns text language sql as $$
+        select coalesce(nullif(current_setting('request.jwt.claim.role',true),''),'service_role')
+      $$;
       create function public.queue_deleted_invitation_photos(uuid,uuid,jsonb,text,jsonb,boolean)
         returns jsonb language sql as $$ select '{"queued":0,"holds":[]}'::jsonb $$;
       create function public.invitation_public_at(text,boolean,timestamptz,timestamptz,timestamptz)
@@ -175,6 +179,8 @@ test("withdrawal completes with published invitations and production gallery own
     await db.query("insert into storage.objects values ('invitation-photos',$1,$2,$2::uuid::text)", [thumbnail,owner]);
     await db.query("insert into gallery_storage_cleanup(storage_path,owner_id) values ($1,$2),($3,$4)",
       [queued,owner,otherPhoto,other]);
+    await db.query("insert into credit_ledger(id,user_id,event_id,action,amount) values ($1,$2,$3,'consume',-1)",
+      [randomUUID(),owner,event]);
     await assert.rejects(confirm(), { code:"42883" });
     assert.deepEqual((await db.query("select count(*)::int as count from account_withdrawal_requests")).rows, [{count:1}]);
     const beforeCleanup = (await db.query("select pg_get_functiondef('public.prepare_account_withdrawal_auth_delete(uuid)'::regprocedure) as ddl")).rows[0].ddl;
@@ -189,9 +195,24 @@ test("withdrawal completes with published invitations and production gallery own
     assert.deepEqual(await ids("service_role", "public_invitation_events"), [otherEvent]);
     assert.deepEqual((await db.query("select is_published_event($1) as visible", [event])).rows, [{visible:false}]);
     assert.deepEqual((await db.query("select is_published_event($1) as visible", [otherEvent])).rows, [{visible:true}]);
-    assert.ok((await db.query(
+    const deleteInvitation = () => db.query(
       "select delete_withdrawn_invitation(id,owner_id,updated_at) as deleted from events where id=$1", [event]
-    )).rows[0].deleted);
+    );
+    await assert.rejects(deleteInvitation(), /ACCOUNT_WITHDRAWING/);
+    await db.exec(await migration("202612140005_account_withdrawal_cleanup_guard.sql"));
+    assert.deepEqual((await db.query(
+      "select has_function_privilege('authenticated','public.delete_withdrawn_invitation(uuid,uuid,timestamptz)','execute') as allowed"
+    )).rows, [{allowed:false}]);
+    await db.exec("set request.jwt.claim.role='authenticated'");
+    await assert.rejects(deleteInvitation(), {code:"42501"});
+    await db.exec("reset request.jwt.claim.role");
+    await assert.rejects(db.query("update credit_ledger set event_id=null where user_id=$1", [owner]), /ACCOUNT_WITHDRAWING/);
+    await assert.rejects(db.query("update events set settings='{}' where id=$1", [event]), /ACCOUNT_WITHDRAWING/);
+    await assert.rejects(db.query("insert into auth.sessions(user_id) values($1)", [owner]), /ACCOUNT_WITHDRAWING/);
+    await assert.rejects(db.query("insert into storage.objects(bucket_id,name) values('invitation-photos',$1)", [owner+"/late.webp"]), /ACCOUNT_WITHDRAWING/);
+    assert.ok((await deleteInvitation()).rows[0].deleted);
+    assert.deepEqual((await db.query("select event_id,action,amount from credit_ledger")).rows,
+      [{event_id:null,action:"consume",amount:-1}]);
     assert.deepEqual((await db.query("select id from events")).rows, [{id:otherEvent}]);
     assert.deepEqual((await db.query("select path from account_withdrawal_files order by path")).rows.map(row => row.path),
       [photo,queued,thumbnail]);
@@ -207,6 +228,7 @@ test("withdrawal completes with published invitations and production gallery own
     await db.query("delete from auth.users where id=$1", [owner]);
     await db.query("update account_withdrawals set completed_at=now() where user_id=$1", [owner]);
     assert.deepEqual((await db.query("select id from auth.users")).rows, [{id:other}]);
+    assert.deepEqual((await db.query("select count(*)::int as count from credit_ledger")).rows, [{count:0}]);
     assert.deepEqual((await db.query("select completed_at is not null as complete from account_withdrawals")).rows, [{complete:true}]);
   } finally { await db.close(); }
 });
