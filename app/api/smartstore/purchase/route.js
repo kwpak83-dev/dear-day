@@ -21,7 +21,7 @@ async function purchase(request, record) {
   const auth = createClient(supabaseUrl, key, { auth: { persistSession: false, autoRefreshToken: false } }).auth;
   const { data, error } = await auth.getUser(token);
   if (error && ![401,403].includes(error.status)) return response(503);
-  if (error || !data?.user) return response(401);
+  if (error || !data?.user || data?.user.app_metadata?.withdrawal_started === true) return response(401);
   if (!smartstoreAllowed(data.user.id)) return response(403);
   let ticket;
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;

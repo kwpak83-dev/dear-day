@@ -15,7 +15,7 @@ export async function POST(request) {
     if (!token) return fail("로그인 후 사진을 첨부할 수 있어요.", 401);
     const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
     const { data: { user }, error } = await supabase.auth.getUser(token);
-    if (error || !user) return fail("다시 로그인한 후 사진을 첨부해 주세요.", 401);
+    if (error || !user || user.app_metadata?.withdrawal_started === true) return fail("다시 로그인한 후 사진을 첨부해 주세요.", 401);
     const mime = request.headers.get("content-type");
     if (!["image/jpeg", "image/webp"].includes(mime)) return fail("JPG 또는 WebP 사진만 업로드할 수 있어요.", 415);
     if (Number(request.headers.get("content-length")) > maxBytes) return fail("사진 용량이 너무 커요.", 413);

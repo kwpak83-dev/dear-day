@@ -12,7 +12,8 @@ const kinds = [["wedding","결혼식"],["gathering","모임·행사"],["opening"
 const matches = { candidate: "수신자 후보 확인", unmatched: "미귀속", ambiguous: "복수 후보", missing_recipient: "수신자 확인 필요" };
 const review = { recipient_changed: "수신자 변경", identity_mismatch: "회원정보 불일치", stale_or_changed_profile: "오래되거나 변경된 프로필",
   shared_or_reassigned_phone: "공유 또는 재할당 가능 번호", inactive_member: "비활성 회원" };
-const statusLabel = { saved: "상품 저장 완료", batch_saved: "정기 조회 설정 저장 완료", synced: "동기화 완료", cached: "최근 조회 결과를 표시합니다.",
+const statusLabel = { saved: "상품 저장 완료", batch_saved: "정기 조회 설정 저장 완료", synced: "최신 주문까지 동기화 완료", partial: "일부 구간 동기화 완료 — 추가 동기화가 필요합니다.",
+  capacity: "API 호출 예산 부족으로 동기화가 중단되었습니다.", sync_failed: "조회 중 오류가 발생했습니다. 완료된 구간은 유지됩니다.", cached: "최근 조회 결과를 표시합니다.",
   granted: "지급 완료", already_granted: "이미 지급된 주문입니다.", held: "지급 보류", disabled: "동기화가 꺼져 있습니다.",
   no_products: "활성 상품이 없습니다.",
   refund_locked: "이용권 사용을 잠갔습니다. 판매자센터에서 환불을 처리하세요.",
@@ -22,6 +23,8 @@ const statusLabel = { saved: "상품 저장 완료", batch_saved: "정기 조회
   refund_pending: "전액 환불 완료가 아직 확인되지 않았습니다.",
   refund_unlock_blocked: "원결제가 유지되는 상태를 확인할 수 없어 잠금을 유지합니다.",
   refund_review: "환불 내역 또는 사전 잠금을 관리자 확인 대상으로 기록했습니다.",
+  withdrawn_refund_recorded: "탈퇴 회원 주문의 전액 환불을 확인해 보존 기록에 반영했습니다.",
+  withdrawn_refund_pending: "탈퇴 회원 주문의 전액 환불을 확인하지 못했어요. 판매자센터의 주문 상태를 확인해 주세요.",
   refund_review_used: "이미 사용한 이용권이 있어 관리자 확인이 필요합니다.",
   refund_review_adjusted: "지급 수량과 잔여량이 달라 관리자 확인이 필요합니다.",
   dispatch_sent: "발송 완료가 확인됐습니다.", dispatch_disabled: "자동 발송 기능이 꺼져 있습니다.",
@@ -58,6 +61,7 @@ export default function SmartstoreAdminPage() {
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [syncReport, setSyncReport] = useState(null);
   const [batch, setBatch] = useState({ enabled: false, intervalMinutes: 360 });
   async function call(query = "", body) {
     const client = getSupabaseBrowserClient();
@@ -80,6 +84,7 @@ export default function SmartstoreAdminPage() {
     setMessage("");
     try {
       const result = action && await call("",action);
+      if (action?.action === "sync") setSyncReport(result?.segments == null ? null : result);
       await refresh();
       if (result) {setMessage(statusLabel[result.status] || result.status);if(action.action==="product"&&result.status==="saved")setProductOpen(false);}
     } catch (error) { setMessage(error.message); }
@@ -90,6 +95,12 @@ export default function SmartstoreAdminPage() {
     <h1>스마트스토어 주문 관리</h1>
     <AdminDesignNav current="smartstore" />
     {(message||busy)&&<p className="ss-notice" role="status">{busy?"처리 중…":message}</p>}
+    {syncReport && <div className="ss-notice" aria-label="동기화 상세 결과">
+      <p>{syncReport.segments}개 구간 처리 · 남은 범위 {syncReport.remainingSeconds == null ? "확인 불가" : `${Math.ceil(syncReport.remainingSeconds / 60)}분`}</p>
+      {syncReport.to && <p>처리 완료 범위 (KST) {new Date(syncReport.from).toLocaleString("ko-KR",{ timeZone:"Asia/Seoul" })} ~ {new Date(syncReport.to).toLocaleString("ko-KR",{ timeZone:"Asia/Seoul" })}</p>}
+      <p>신규 {syncReport.created}건 · 갱신 {syncReport.refreshed}건 · 매칭 확인 {syncReport.held}건</p>
+      <p>지급 {syncReport.grants}건 / {syncReport.units}개 · 발송 {syncReport.sent}건 · 발송 실패·미확정 {syncReport.dispatchFailed}건</p>
+    </div>}
     {list && <><div className="ss-stats">{[["조회된 주문",list.orders.length],["지급 완료",list.orders.filter(o=>o.granted_at).length],["관리자 확인",list.orders.filter(o=>o.refund_review_reason||o.auto_review_reason).length],["환불 회수",list.orders.filter(o=>o.refunded_at).length]].map(([label,n])=><div key={label}><small>{label}</small><strong>{n}건</strong></div>)}</div>
       <section aria-label="상품 관리">
         <h2>이용권 판매 상품</h2>
@@ -144,14 +155,18 @@ export default function SmartstoreAdminPage() {
               <div>{order.refunded_at ? "환불 회수 완료" : shippedStatus.has(order.order_status) ? "발송 완료" : dispatchLabel[order.dispatch_status] || "발송 대기"}</div>
               {order.dispatch_error && <small title="발송 처리 실패 코드">{order.dispatch_error}<br/></small>}
               {order.dispatch_checked_at && <small>{formatDate(order.dispatch_checked_at)}<br/></small>}
-              {list.dispatchEnabled && order.dispatch_status!=="sent" && !shippedStatus.has(order.order_status) &&
+              {list.dispatchEnabled && order.auto_review_reason !== "account_withdrawn" && order.dispatch_status!=="sent" && !shippedStatus.has(order.order_status) &&
                 !order.claim_seen && !order.refundLocked && <button type="button" disabled={busy} onClick={()=>{
                   if(window.confirm("이용권이 지급된 주문의 현재 상태를 확인한 뒤 배송없음으로 발송 처리할까요?")){
                     void run({action:"dispatch_retry",id:order.product_order_id});
                   }
                 }}>발송 재처리</button>}
             </> : "—"}</td>
-            <td>{stage&&<div className="ss-refund-next"><strong>다음 단계 안내</strong><div>{stage.guide}</div></div>}{order.granted_at && <>
+            <td>{order.auto_review_reason === "account_withdrawn" ? <div className="ss-refund-next">
+              <strong>탈퇴 회원 주문</strong><div>판매자센터에서 환불 여부를 확인해 주세요.</div>
+              {order.refunded_at ? <div>환불 기록 완료 · {formatDate(order.refunded_at)}</div> :
+                <button type="button" disabled={busy} onClick={()=>void run({action:"refund_settle",id:order.product_order_id})}>탈퇴 주문 환불 확인</button>}
+            </div> : <>{stage&&<div className="ss-refund-next"><strong>다음 단계 안내</strong><div>{stage.guide}</div></div>}{order.granted_at && <>
               <div>사용 {order.used ?? "—"}개 · 잔여 {order.remaining ?? "—"}개</div>
               {order.refunded_at ? <div>환불 회수 완료 · {formatDate(order.refunded_at)}</div> : <>
                 {order.refundLocked && <div>환불 처리 중 · 사용 잠금</div>}
@@ -169,7 +184,7 @@ export default function SmartstoreAdminPage() {
                   }
                 }}>환불 실패·철회 확인 및 해제</button>}
               </>}
-            </>}
+            </>}</>}
             {!order.granted_at && !order.claim_seen && order.candidate_user_id && <>
               <button type="button" disabled={busy} onClick={()=>{
                 if(window.confirm("이름·전화번호 일치 외에 별도 근거로 주문 소유권과 지급 대상 회원을 확인했나요? 결제 완료 주문은 즉시 지급 처리합니다.")) {

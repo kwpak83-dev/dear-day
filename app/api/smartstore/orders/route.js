@@ -1,6 +1,31 @@
 import { authenticateInquiry, inquiryJson as json } from "../../../../lib/inquiry-auth";
 import { recipientAutoEnabled, syncOrders, testUser } from "../../../../lib/smartstore/orders";
 
+async function purchaseState(db, userId, ticket) {
+  const query = db.from("smartstore_purchase_intents").select("opened_at,channel_id,ticket,attempts,last_attempt_at,follow_up_at")
+    .eq("user_id", userId);
+  if (ticket) query.eq("ticket", ticket);
+  const { data: purchase, error } = await query.maybeSingle();
+  if (error) throw Error("SMARTSTORE_PURCHASE_READ");
+  if (!purchase) return {};
+  const openedAt = Date.parse(purchase.opened_at);
+  const expiresAt = openedAt + 30 * 60000;
+  const late = Date.now() >= expiresAt;
+  const { data: identity, error: identityError } = await db.from("smartstore_recipient_identities")
+    .select("recipient_key").eq("user_id", userId).maybeSingle();
+  if (identityError) throw Error("SMARTSTORE_PURCHASE_IDENTITY");
+  if (!identity?.recipient_key) return { purchase, expiresAt, late };
+  const orders = await db.from("smartstore_orders").select("user_id,grant_id,granted_at,match_status,auto_review_reason")
+    .eq("recipient_key", identity.recipient_key).eq("channel_id", purchase.channel_id)
+    .gte("paid_at", purchase.opened_at).lt("paid_at", new Date(late ? openedAt + 60 * 60000 : expiresAt).toISOString()).limit(2);
+  if (orders.error) throw Error("SMARTSTORE_PURCHASE_READ");
+  const [order] = orders.data;
+  const confirmed = orders.data.length === 1 && order.user_id === userId && Boolean(order.grant_id && order.granted_at);
+  const held = orders.data.length > 1 || Boolean(order && !confirmed &&
+    (order.match_status === "ambiguous" || order.auto_review_reason || order.granted_at));
+  return { purchase, expiresAt, late, confirmed, held };
+}
+
 async function handle(request, refresh) {
   if (process.env.SMARTSTORE_SYNC_ENABLED !== "true") return json({ enabled: false });
   const auth = await authenticateInquiry(request);
@@ -24,9 +49,15 @@ async function handle(request, refresh) {
     let sync;
     if (intent && !readOnly) {
       try {
-        sync = await syncOrders(auth.db, intent);
-        const match = await auth.db.rpc("smartstore_reconcile_recipient", { p_user: auth.user.id });
-        if (match.error) throw Error("SMARTSTORE_RECONCILE");
+        const state = intent.ticket && await purchaseState(auth.db, auth.user.id, intent.ticket);
+        if (state?.confirmed || state?.held) sync = { status: state.confirmed ? "granted" : "held" };
+        else {
+          sync = await syncOrders(auth.db, intent);
+          if (!intent.ticket) {
+            const match = await auth.db.rpc("smartstore_reconcile_recipient", { p_user: auth.user.id });
+            if (match.error) throw Error("SMARTSTORE_RECONCILE");
+          }
+        }
       }
       catch { sync = { status: "unavailable" }; }
     }
@@ -51,27 +82,32 @@ async function handle(request, refresh) {
       .eq("user_id", auth.user.id).eq("action", "spend").in("grant_id", grantIds) : { data: [] };
     if (spends.error) throw Error("SMARTSTORE_CUSTOMER_LEDGER");
     let purchaseConfirmed = false;
+    let purchaseHeld = false;
     let resumeTicket;
+    let followUpTicket;
+    let purchaseExpiresAt;
+    let purchaseRetryAfterMs;
     if (!intent || intent.ticket) {
-      const entries = auth.db.from("smartstore_purchase_intents").select("opened_at,channel_id,ticket,attempts,follow_up_at")
-        .eq("user_id", auth.user.id);
-      if (intent) entries.eq("ticket", intent.ticket);
-      else entries.gte("opened_at", new Date(Date.now()-7*86400000).toISOString()).is("follow_up_at", null);
-      const purchase = await entries.maybeSingle();
-      if (purchase.error) throw Error("SMARTSTORE_PURCHASE_READ");
-      if (purchase.data) {
-        const credited = await auth.db.from("smartstore_orders").select("product_order_id")
-          .eq("user_id", auth.user.id).eq("channel_id", purchase.data.channel_id)
-          .gte("paid_at", purchase.data.opened_at).not("granted_at", "is", null).limit(1);
-        if (credited.error) throw Error("SMARTSTORE_PURCHASE_READ");
-        purchaseConfirmed = credited.data.length > 0;
-        const age = Date.now() - Date.parse(purchase.data.opened_at);
-        if (!intent && !purchaseConfirmed && age >= 60000 &&
-            (purchase.data.attempts === 0 || age >= 30*60000)) resumeTicket = purchase.data.ticket;
+      const state = await purchaseState(auth.db, auth.user.id, intent?.ticket);
+      const { purchase, expiresAt } = state;
+      if (purchase) {
+        const now = Date.now();
+        purchaseConfirmed = Boolean(state.confirmed);
+        purchaseHeld = Boolean(state.held);
+        purchaseExpiresAt = expiresAt;
+        if (purchase.last_attempt_at) purchaseRetryAfterMs = Math.max(0,
+          Date.parse(purchase.last_attempt_at) + (purchase.attempts === 1 ? 30000 : 60000) - now);
+        if (intent && !state.late && !purchaseConfirmed && !purchaseHeld && purchase.attempts >= 3 &&
+            !["capacity", "expired"].includes(sync?.status)) sync = { status: "exhausted" };
+        if (!intent && !purchaseConfirmed && !purchaseHeld && now < expiresAt && purchase.attempts > 0 &&
+            purchase.attempts < 3) resumeTicket = purchase.ticket;
+        if (!intent && !purchaseConfirmed && !purchaseHeld && state.late && !purchase.follow_up_at &&
+            now - Date.parse(purchase.opened_at) <= 7 * 86400000) followUpTicket = purchase.ticket;
       }
     }
     const byId = new Map(grants.data.map(grant => [grant.id, grant]));
-    return json({ enabled: true, pending: pending.count > 0, purchaseConfirmed, resumeTicket, resumeRecipient, sync, orders: orders.data.map(order => {
+    return json({ enabled: true, pending: pending.count > 0, purchaseConfirmed, purchaseHeld, purchaseExpiresAt,
+      purchaseRetryAfterMs, resumeTicket, followUpTicket, resumeRecipient, sync, orders: orders.data.map(order => {
       const grant = byId.get(order.grant_id);
       return { name: order.snapshot.name, amount: order.snapshot.paidAmount, purchasedAt: order.paid_at,
         granted: grant?.quantity, remaining: grant?.remaining, used: spends.data.filter(row => row.grant_id === order.grant_id)

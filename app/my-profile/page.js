@@ -2,6 +2,7 @@
 import ReviewEventBanner from "../../components/review-event-banner";
 import CreditBalance from "../../components/credit-balance";
 import SmartstorePurchases from "../../components/smartstore-purchases";
+import AccountWithdrawal from "../../components/account-withdrawal";
 
 import { useEffect, useState } from "react";
 import MyPageLayout from "../../components/my-page-layout";
@@ -97,6 +98,7 @@ export default function MyProfile() {
       {loading ? <p className="my-notice">계정 정보를 불러오는 중이에요.</p> : user ? <dl className="profile-card">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{label === "휴대전화" ? <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>{editingMobile ? <><input type="tel" inputMode="numeric" autoComplete="tel" aria-label="휴대전화 번호" placeholder="01012345678" maxLength={13} value={mobileInput} onChange={(event) => setMobileInput(event.target.value)} style={{ width: 135, minWidth: 0, padding: "7px 8px", border: "1px solid #ddd", borderRadius: 6 }} /><button type="button" disabled={savingMobile} onClick={saveMobile}>저장</button><button type="button" disabled={savingMobile} onClick={() => { setEditingMobile(false); setMobileMessage(""); }}>취소</button></> : <>{value}<button type="button" onClick={() => { setMobileInput(user.user_metadata?.mobile || ""); setMobileMessage(""); setEditingMobile(true); }} style={{ border: 0, background: "transparent", color: "#947565", cursor: "pointer" }}>변경</button></>}</span> : value}</dd></div>)}</dl> : <div className="my-notice"><p>로그인 후 계정 정보를 확인할 수 있어요.</p><a className="my-login-button" href="/?login=required&returnUrl=%2Fmy-profile">다시 로그인하기</a></div>}
       {mobileMessage && <p className="my-notice" role="status">{mobileMessage}</p>}
       {user && <p style={{ fontSize: 12, color: "#888", marginTop: 16 }}>스마트스토어 이용권은 주문서의 받는 분과 네이버 로그인에서 제공된 회원정보를 비교해 지급합니다. 이 화면에서 직접 수정한 연락처는 지급 확인에 사용하지 않아요.</p>}
+      <AccountWithdrawal user={user} />
     </section>
   </MyPageLayout>;
 }

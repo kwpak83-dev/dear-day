@@ -10,7 +10,7 @@ async function authenticate(request, supabase) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return null;
   const { data: { user }, error } = await supabase.auth.getUser(token);
-  return error ? null : user;
+  return error || user?.app_metadata?.withdrawal_started ? null : user;
 }
 export async function GET(request) {
   if (process.env.RETENTION_NOTICES_ENABLED !== "true") return Response.json({ notices: [], enabled: false }, { headers: { "Cache-Control": "no-store" } });

@@ -7,6 +7,8 @@ import { productUrl } from "../../../../lib/smartstore/product-url.js";
 const id = /^\d{1,24}$/;
 const fields = "product_order_id,order_id,snapshot,order_status,claim_seen,claim_type,claim_status,payable,paid_at,confirmed_at,match_status,candidate_user_id,user_id,approved_user_id,verified_by,verified_at,grant_id,granted_at,grant_method,auto_review_reason,updated_at,refunded_at,refund_review_reason,dispatch_status,dispatch_error,dispatch_checked_at,dispatch_lease_until,grant:credit_grants(quantity,remaining,refund_lock_id,credit_ledger(action,amount))";
 const kinds = new Set(["wedding", "gathering", "opening", "first_birthday", "birthday", "milestone_birthday"]);
+export const maxDuration = 120;
+
 export async function GET(request) {
   const auth = await authenticateInquiry(request, { admin: true });
   if (auth.error) return json({ error: auth.error }, auth.status);

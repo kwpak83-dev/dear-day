@@ -9,8 +9,8 @@ import { reviewAudience } from "../lib/smartstore/reviews.js";
 
 // Resolve the same extensionless imports as Next, scoped to these route modules.
 const hooks = registerHooks({resolve(specifier, context, next) {
-  if (context.parentURL?.includes("/app/api/") &&
-      (specifier === "next/server" || /^(\.\.\/)+lib\/[\w/-]+$/.test(specifier))) {
+  if (specifier === "next/server" || (context.parentURL?.includes("/app/api/") &&
+      /^(\.\.\/)+lib\/[\w/-]+$/.test(specifier))) {
     return next(specifier+".js", context);
   }
   return next(specifier, context);
@@ -46,14 +46,18 @@ function fixture(t, access={user_id:member,signup_enabled:false}) {
   calls.identity={recipient_key:"a".repeat(64),phone_key:"b".repeat(64),profile_set_at:new Date().toISOString(),observed_at:new Date().toISOString()};
   t.mock.method(globalThis,"fetch",async(input,init)=>{
     const req=new Request(input,init), url=new URL(req.url), path=url.pathname;
-    calls.push({path,body:req.body?await req.json():null,query:url.searchParams});
+    calls.push({path,body:req.body && req.headers.get("content-type")?.includes("application/json") ? await req.json():null,query:url.searchParams});
     const json=data=>Response.json(data);
-    if(url.hostname==="nid.naver.com")return json({access_token:"fixture"});
+    if(url.hostname==="nid.naver.com")return path.endsWith("/revoke") ? new Response(null,{status:200}) : json({access_token:"fixture"});
     if(url.hostname==="openapi.naver.com")return json(path.endsWith("agreement")?
       {result:"success",agreementInfos:[]}:{response:{id:"fixture",name:"수신자",mobile:"010-0000-0001",...calls.profile}});
     assert.equal(url.origin,process.env.NEXT_PUBLIC_SUPABASE_URL);
     const user={id:member,user_metadata:{mobile_manually_updated:true,mobile:"01000000002"}};
     if(path==="/rest/v1/rpc/naver_login_access")return access ? json(access) : Response.json({message:"offline"},{status:503});
+    if(path==="/rest/v1/rpc/confirm_account_withdrawal")return calls.withdrawalError
+      ? Response.json({code:"55P03",message:"fixture lock conflict"},{status:409})
+      : json(calls.withdrawalTarget ?? null);
+    if(path==="/rest/v1/account_withdrawals")return json([]);
     if(path==="/rest/v1/rpc/naver_signup_duplicate")return json(Boolean(calls.duplicate));
     if(path==="/rest/v1/smartstore_recipient_identities")return json(calls.identity?[calls.identity]:[]);
     if(path==="/rest/v1/rpc/smartstore_record_recipient")calls.identity={recipient_key:calls.at(-1).body.p_key,phone_key:calls.at(-1).body.p_phone_key,observed_at:new Date().toISOString(),profile_set_at:new Date().toISOString()};
@@ -63,8 +67,12 @@ function fixture(t, access={user_id:member,signup_enabled:false}) {
     if(path.startsWith("/auth/v1/admin/users"))return json(user);
     if(path==="/rest/v1/smartstore_products")return json([{channel_id:"300",event_kind:"wedding",purchase_url:product}]);
     if(path==="/rest/v1/rpc/smartstore_open_purchase")return json(ticket);
+    if(path==="/rest/v1/smartstore_purchase_intents" && calls.intent)return json([calls.intent]);
+    if(path==="/rest/v1/rpc/smartstore_begin_priority_v2" && calls.intent)return json({status:"waiting"});
     if(path==="/rest/v1/smartstore_review_settings")return json({enabled:true,starts_on:"2020-01-01",ends_on:"2099-01-01",...calls.settings});
     if(path==="/rest/v1/rpc/smartstore_review_options")return json(calls.options??[{product_order_id:"200"}]);
+    if(path==="/rest/v1/smartstore_orders" && url.searchParams.has("recipient_key") && calls.purchaseMatch)
+      return json([calls.purchaseMatch]);
     if(path==="/rest/v1/smartstore_orders" && calls.purchases){
       const filter=url.searchParams.get("product_order_id");
       return json(calls.purchases.filter(o=>!filter||filter==="eq."+o.product_order_id));
@@ -97,11 +105,64 @@ test("public checkout requires verified auth, records only the member's intent a
   assert.equal(calls.find(c=>c.path.endsWith("smartstore_orders")).query.get("user_id"),"eq."+member);
 });
 
+test("DEV resumes one late purchase follow-up and uses a server-selected RPC",async t=>{
+  const calls=fixture(t);
+  calls.intent={opened_at:new Date(Date.now()-86400000).toISOString(),channel_id:"300",ticket,attempts:3,follow_up_at:null};
+  const read = async () => (await orders.GET(request("orders"))).json();
+  const refresh = async () => (await orders.POST(new Request("http://localhost/api/smartstore/orders",{
+    method:"POST",headers:{Authorization:"Bearer member","Content-Type":"application/json"},
+    body:JSON.stringify({ticket,policy:"legacy"}),
+  }))).json();
+  assert.equal((await read()).followUpTicket,ticket);
+  assert.equal((await refresh()).sync.status,"waiting");
+  const callsToLease = () => calls.filter(c=>/\/rpc\/smartstore_begin_priority/.test(c.path));
+  assert.deepEqual(callsToLease().map(c=>[c.path,c.body.p_ticket]),[["/rest/v1/rpc/smartstore_begin_priority_v2",ticket]]);
+  calls.intent.follow_up_at=new Date().toISOString();
+  assert.equal((await read()).followUpTicket,undefined);
+  calls.intent.follow_up_at=null;
+  calls.intent.opened_at=new Date(Date.now()-8*86400000).toISOString();
+  assert.equal((await read()).followUpTicket,undefined);
+  calls.intent.opened_at=new Date(Date.now()-86400000).toISOString();
+  calls.purchaseMatch={match_status:"ambiguous"};
+  assert.equal((await read()).followUpTicket,undefined);
+  assert.equal((await refresh()).sync.status,"held");
+  calls.purchaseMatch={user_id:member,grant_id:randomUUID(),granted_at:new Date().toISOString()};
+  assert.equal((await read()).followUpTicket,undefined);
+  assert.equal((await refresh()).sync.status,"granted");
+  assert.equal(callsToLease().length,1);
+});
+
 function naverLogin(){
   const req=new Request("http://localhost/api/auth/naver/callback?code=fixture&state=ok");
   req.cookies={get:key=>key==="dear-day-naver-state"?{value:"ok"}:undefined};
   return callback.GET(req);
 }
+
+test("withdrawal OAuth stays separate from account creation and revokes only after approval",async t=>{
+  const calls=fixture(t);
+  process.env.ACCOUNT_WITHDRAWAL_ENABLED="true";
+  process.env.CRON_SECRET="fixture";
+  const callbackRequest = (query, cookie="wd.fixture") => {
+    const req=new Request("http://localhost/api/auth/naver/callback?"+query);
+    req.cookies={get:key=>key==="dear-day-withdrawal-state"?{value:cookie}:undefined};
+    return req;
+  };
+  assert.match((await callback.GET(callbackRequest("error=access_denied&state=wd.fixture"))).headers.get("location"),/not-confirmed/);
+  assert.match((await callback.GET(callbackRequest("code=fixture&state=wd.fixture","wd.other"))).headers.get("location"),/not-confirmed/);
+  assert.equal(calls.length,0);
+  assert.match((await callback.GET(callbackRequest("code=fixture&state=wd.fixture"))).headers.get("location"),/not-confirmed/);
+  assert.equal(calls.some(c=>c.path.endsWith("/revoke")),false);
+  calls.withdrawalError=true;
+  assert.match((await callback.GET(callbackRequest("code=fixture&state=wd.fixture"))).headers.get("location"),/withdrawal=retry/);
+  assert.equal(calls.some(c=>c.path.endsWith("/revoke")),false);
+  calls.withdrawalError=false;
+  calls.withdrawalTarget=member;
+  const accepted=await callback.GET(callbackRequest("code=fixture&state=wd.fixture"));
+  assert.match(accepted.headers.get("location"),/processing/);
+  assert.match(accepted.headers.get("set-cookie"),/dear-day-withdrawal-status=/);
+  assert.equal(calls.filter(c=>c.path.endsWith("/revoke")).length,1);
+  assert.equal(calls.some(c=>c.path.includes("naver_login_access")||c.path.startsWith("/auth/")),false);
+});
 
 test("public OAuth records the Naver profile, never the manually edited contact",async t=>{
   const calls=fixture(t);
