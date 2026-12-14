@@ -111,7 +111,7 @@ test("withdrawal binds OAuth identity and preserves order facts before account d
   } finally { await db.close(); }
 });
 
-test("withdrawal hides published invitations without resetting status and the worker can delete them", { skip: !engine }, async () => {
+test("withdrawal completes with published invitations and production gallery owner types", { skip: !engine }, async () => {
   const { PGlite } = await import(pathToFileURL(engine).href);
   const db = new PGlite();
   const owner = randomUUID();
@@ -122,10 +122,19 @@ test("withdrawal hides published invitations without resetting status and the wo
   const migration = name => readFile(new URL("../supabase/migrations/" + name, import.meta.url), "utf8");
   try {
     await db.exec(withdrawalFixture(owner, other, event));
+    await db.exec(`
+      alter table gallery_storage_cleanup alter column owner_id type text using owner_id::text,
+        alter column owner_id set not null, add primary key (storage_path),
+        add column created_at timestamptz not null default now();
+    `);
     await db.exec(await migration("202612140001_account_withdrawal.sql"));
     const retention = await migration("202611090024_retention_creation_cohort.sql");
     const deletion = await migration("202611290001_event_photo_cleanup.sql");
     await db.exec(`
+      create table events_recovery_backup_20260925(owner_id uuid);
+      create table admin_invitation_access_logs(owner_id uuid);
+      alter table events add primary key (id);
+      alter table event_media add foreign key(event_id) references events(id) on delete cascade;
       alter table events add column retention_v2 boolean default false,
         add column retention_delete_eligible boolean default false, add column published_at timestamptz,
         add column starts_at timestamptz, add column service_expires_at timestamptz,
@@ -155,9 +164,25 @@ test("withdrawal hides published invitations without resetting status and the wo
     assert.deepEqual(await ids("anon", "events"), [event, otherEvent].sort());
     assert.deepEqual(await ids("service_role", "public_invitation_events"), [event, otherEvent].sort());
     assert.deepEqual((await db.query("select open_account_withdrawal($1,'visibility') as opened", [owner])).rows, [{opened:true}]);
-    assert.deepEqual((await db.query(
+    const confirm = () => db.query(
       "select confirm_account_withdrawal('visibility','naver-first@accounts.dear-day.com','{}',$1) as member", [key]
-    )).rows, [{member:owner}]);
+    );
+    const photo = owner + "/photo.webp";
+    const thumbnail = owner + "/thumb.webp";
+    const queued = owner + "/queued.webp";
+    const otherPhoto = other + "/photo.webp";
+    await db.query("insert into event_media values ($1,$2,$3)", [event,photo,thumbnail]);
+    await db.query("insert into storage.objects values ('invitation-photos',$1,$2,$2::uuid::text)", [thumbnail,owner]);
+    await db.query("insert into gallery_storage_cleanup(storage_path,owner_id) values ($1,$2),($3,$4)",
+      [queued,owner,otherPhoto,other]);
+    await assert.rejects(confirm(), { code:"42883" });
+    assert.deepEqual((await db.query("select count(*)::int as count from account_withdrawal_requests")).rows, [{count:1}]);
+    const beforeCleanup = (await db.query("select pg_get_functiondef('public.prepare_account_withdrawal_auth_delete(uuid)'::regprocedure) as ddl")).rows[0].ddl;
+    await db.exec(await migration("202612140003_account_withdrawal_gallery_owner.sql"));
+    const afterCleanup = (await db.query("select pg_get_functiondef('public.prepare_account_withdrawal_auth_delete(uuid)'::regprocedure) as ddl")).rows[0].ddl;
+    assert.equal(afterCleanup, beforeCleanup.replace("from public.gallery_storage_cleanup where owner_id=p_user;",
+      "from public.gallery_storage_cleanup where owner_id=p_user::text;"));
+    assert.deepEqual((await confirm()).rows, [{member:owner}]);
     assert.deepEqual((await db.query("select status from events where id=$1", [event])).rows, [{status:"published"}]);
     assert.deepEqual(await ids("anon", "events"), [otherEvent]);
     assert.deepEqual(await ids("authenticated", "events"), [otherEvent]);
@@ -168,6 +193,70 @@ test("withdrawal hides published invitations without resetting status and the wo
       "select delete_withdrawn_invitation(id,owner_id,updated_at) as deleted from events where id=$1", [event]
     )).rows[0].deleted);
     assert.deepEqual((await db.query("select id from events")).rows, [{id:otherEvent}]);
+    assert.deepEqual((await db.query("select path from account_withdrawal_files order by path")).rows.map(row => row.path),
+      [photo,queued,thumbnail]);
+    for (const path of [photo,queued,thumbnail]) {
+      assert.deepEqual((await db.query("select account_withdrawal_file_action($1,'invitation-photos',$2) as action", [owner,path])).rows,
+        [{action:"remove"}]);
+      await db.query("delete from storage.objects where bucket_id='invitation-photos' and name=$1", [path]);
+      await db.query("select finish_account_withdrawal_file($1,'invitation-photos',$2,true)", [owner,path]);
+    }
+    assert.deepEqual((await db.query("select prepare_account_withdrawal_auth_delete($1) as ready", [owner])).rows, [{ready:true}]);
+    assert.deepEqual((await db.query("select storage_path from gallery_storage_cleanup")).rows, [{storage_path:otherPhoto}]);
+    // Simulate the Storage and Auth APIs' database effects in isolated PostgreSQL.
+    await db.query("delete from auth.users where id=$1", [owner]);
+    await db.query("update account_withdrawals set completed_at=now() where user_id=$1", [owner]);
+    assert.deepEqual((await db.query("select id from auth.users")).rows, [{id:other}]);
+    assert.deepEqual((await db.query("select completed_at is not null as complete from account_withdrawals")).rows, [{complete:true}]);
+  } finally { await db.close(); }
+});
+
+test("withdrawal bans stay active and Auth member timestamps remain finite", { skip: !engine }, async () => {
+  const { PGlite } = await import(pathToFileURL(engine).href);
+  const db = new PGlite();
+  const pending = randomUUID(), normal = randomUUID(), next = randomUUID();
+  const migration = name => readFile(new URL("../supabase/migrations/" + name, import.meta.url), "utf8");
+  try {
+    await db.exec(withdrawalFixture(pending, normal, randomUUID()));
+    await db.exec(`
+      alter table gallery_storage_cleanup alter column owner_id type text using owner_id::text;
+      alter table events add column retention_v2 boolean default false,
+        add column starts_at timestamptz, add column service_expires_at timestamptz;
+      create function public.invitation_public_at(text,boolean,timestamptz,timestamptz,timestamptz)
+        returns boolean language sql as $$ select $1 = 'published' $$;
+    `);
+    for (const name of [
+      "202612140001_account_withdrawal.sql",
+      "202612140002_account_withdrawal_public_visibility.sql",
+      "202612140003_account_withdrawal_gallery_owner.sql",
+    ]) await db.exec(await migration(name));
+
+    await db.query("update auth.users set banned_until='infinity' where id=$1", [pending]);
+    await db.query("insert into account_withdrawals(user_id,status_key) values ($1,$2)", [pending,randomUUID()]);
+    await db.query("insert into auth.users(id,email) values ($1,'naver-next@accounts.dear-day.com')", [next]);
+    const readBan = async id => (await db.query(
+      "select banned_until::text as timestamp, isfinite(banned_until) as finite, banned_until > now() as banned from auth.users where id=$1",
+      [id]
+    )).rows[0];
+    assert.deepEqual(await readBan(pending), {timestamp:"infinity",finite:false,banned:true});
+    const normalBefore = (await db.query("select to_jsonb(u) as profile from auth.users u where id=$1", [normal])).rows;
+    await db.exec(await migration("202612140004_account_withdrawal_finite_ban.sql"));
+    assert.deepEqual((await db.query("select to_jsonb(u) as profile from auth.users u where id=$1", [normal])).rows, normalBefore);
+    assert.deepEqual((await db.query("select open_account_withdrawal($1,'finite-ban') as opened", [next])).rows, [{opened:true}]);
+    assert.deepEqual((await db.query(
+      "select confirm_account_withdrawal('finite-ban','naver-next@accounts.dear-day.com','{}',$1) as member", [randomUUID()]
+    )).rows, [{member:next}]);
+    for (const id of [pending,next]) {
+      const ban = await readBan(id);
+      assert.equal(ban.finite, true);
+      assert.equal(ban.banned, true);
+      assert.match(ban.timestamp, /^2099-12-31/);
+      await assert.rejects(db.query("insert into auth.sessions(user_id) values ($1)", [id]), /ACCOUNT_WITHDRAWING/);
+    }
+    assert.deepEqual((await db.query(
+      "select count(*)::int as users, bool_and(coalesce(isfinite(banned_until),true)) as all_timestamps_readable from auth.users"
+    )).rows, [{users:3,all_timestamps_readable:true}]);
+    await db.query("insert into auth.sessions(user_id) values ($1)", [normal]);
   } finally { await db.close(); }
 });
 
