@@ -66,9 +66,10 @@ function fixture(t, access={user_id:member,signup_enabled:false}) {
     if(path==="/auth/v1/admin/generate_link")return json({...user,action_link:"http://localhost/verified"});
     if(path.startsWith("/auth/v1/admin/users"))return json(user);
     if(path==="/rest/v1/smartstore_products")return json([{channel_id:"300",event_kind:"wedding",purchase_url:product}]);
-    if(path==="/rest/v1/rpc/smartstore_open_purchase")return json(ticket);
+    if(path==="/rest/v1/rpc/smartstore_open_purchase_v3")return json(ticket);
     if(path==="/rest/v1/smartstore_purchase_intents" && calls.intent)return json([calls.intent]);
     if(path==="/rest/v1/rpc/smartstore_begin_priority_v2" && calls.intent)return json({status:"waiting"});
+    if(path==="/rest/v1/rpc/smartstore_begin_customer_lookup" && calls.intent)return json({status:"waiting"});
     if(path==="/rest/v1/rpc/smartstore_begin_discovery_v2")return json({status:"waiting"});
     if(path==="/rest/v1/smartstore_review_settings")return json({enabled:true,starts_on:"2020-01-01",ends_on:"2099-01-01",...calls.settings});
     if(path==="/rest/v1/rpc/smartstore_review_options")return json(calls.options??[{product_order_id:"200"}]);
@@ -102,7 +103,7 @@ test("public checkout requires verified auth, records only the member's intent a
   assert.deepEqual(await result.json(),{url:product,syncEnabled:true,ticket});
   assert.deepEqual(calls.at(-1).body,{p_user:member,p_channel:"300"});
   assert.equal((await (await orders.GET(request("orders"))).json()).enabled,true);
-  assert.deepEqual(calls.filter(c=>c.path.includes("/rpc/")).map(c=>c.path),["/rest/v1/rpc/smartstore_open_purchase"]);
+  assert.deepEqual(calls.filter(c=>c.path.includes("/rpc/")).map(c=>c.path),["/rest/v1/rpc/smartstore_open_purchase_v3"]);
   assert.equal(calls.find(c=>c.path.endsWith("smartstore_orders")).query.get("user_id"),"eq."+member);
 });
 
@@ -112,7 +113,7 @@ test("DEV resumes one late purchase follow-up and uses a server-selected RPC",as
   const read = async () => (await orders.GET(request("orders"))).json();
   const refresh = async () => (await orders.POST(new Request("http://localhost/api/smartstore/orders",{
     method:"POST",headers:{Authorization:"Bearer member","Content-Type":"application/json"},
-    body:JSON.stringify({ticket,policy:"legacy"}),
+    body:JSON.stringify({ticket,mode:"follow_up"}),
   }))).json();
   assert.equal((await read()).followUpTicket,ticket);
   assert.equal((await refresh()).sync.status,"waiting");
@@ -133,9 +134,10 @@ test("DEV resumes one late purchase follow-up and uses a server-selected RPC",as
   assert.equal(callsToLease().length,1);
 });
 
-test("customer purchase state survives a reload and exposes a 30 second countdown and shared attempt count",async t=>{
+test("customer purchase state restores the 30 second countdown and manual failure count",async t=>{
   const calls=fixture(t);
-  calls.intent={opened_at:new Date(Date.now()-120000).toISOString(),channel_id:"300",ticket,attempts:2,
+  calls.intent={opened_at:new Date(Date.now()-120000).toISOString(),channel_id:"300",ticket,lookup_v3:true,
+    returned_at:new Date().toISOString(),return_auto_at:new Date().toISOString(),manual_attempts:3,
     last_attempt_at:new Date(Date.now()-5000).toISOString()};
   const read = async () => (await orders.GET(request("orders"))).json();
   const post = async body => (await orders.POST(new Request("http://localhost/api/smartstore/orders",{
@@ -144,17 +146,16 @@ test("customer purchase state survives a reload and exposes a 30 second countdow
   }))).json();
   const first = await read();
   assert.equal(first.purchaseTicket,ticket);
-  assert.equal(first.purchaseAttempts,2);
+  assert.equal(first.purchaseManualAttempts,3);
+  assert.equal(first.purchaseReturned,true);
+  assert.equal(first.purchaseAutomaticDone,true);
   assert.ok(first.purchaseRetryAfterMs>23000 && first.purchaseRetryAfterMs<=25000);
-  assert.equal((await read()).purchaseAttempts,2);
-  assert.equal((await post({ticket})).sync.status,"waiting");
-  calls.intent.attempts=3;
-  const exhausted = await post({ticket});
-  assert.equal(exhausted.purchaseAttempts,3);
-  assert.equal(exhausted.sync.status,"exhausted");
+  assert.equal((await read()).purchaseManualAttempts,3);
+  assert.equal((await post({ticket,mode:"manual"})).sync.status,"waiting");
+  assert.equal(calls.find(c=>c.path.endsWith("/smartstore_begin_customer_lookup")).body.p_automatic,false);
   assert.equal((await read()).resumeTicket,undefined);
   const discover = await post({discover:true});
-  assert.equal(discover.purchaseAttempts,3);
+  assert.equal(discover.purchaseManualAttempts,3);
   assert.equal(discover.sync.status,"waiting");
   assert.equal(calls.filter(c=>c.path.endsWith("/smartstore_reserve_api_call")).length,0);
 });
@@ -283,7 +284,7 @@ test("missing, invalid or stale identity blocks GET and POST before checkout unt
   assert.equal((await naverLogin()).headers.get("location"),"http://localhost/verified");
   assert.ok(!calls.some(c=>c.path.endsWith("naver_signup_duplicate")));
   assert.equal((await purchase.POST(request("purchase"))).status,200);
-  assert.equal(calls.filter(c=>c.path.endsWith("smartstore_open_purchase")).length,1);
+  assert.equal(calls.filter(c=>c.path.endsWith("smartstore_open_purchase_v3")).length,1);
 });
 
 test("review selection filters claims, keeps history and distinguishes purchase conditions",async t=>{
