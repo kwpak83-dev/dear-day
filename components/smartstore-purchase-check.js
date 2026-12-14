@@ -29,18 +29,20 @@ export default function SmartstorePurchaseCheck() {
   useEffect(() => {
     if (!expiresAt) return;
     const updateTime = () => setNow(Date.now());
+    document.addEventListener("visibilitychange", updateTime);
     const expires = setTimeout(updateTime, Math.max(0, expiresAt - Date.now()));
     const countdown = retryAt > Date.now() ? setInterval(() => {
       updateTime();
       if (Date.now() >= retryAt) clearInterval(countdown);
     }, 1000) : null;
     return () => {
+      document.removeEventListener("visibilitychange", updateTime);
       clearTimeout(expires);
       clearInterval(countdown);
     };
   }, [retryAt, expiresAt]);
 
-  const automatic = ["checking", "retrying"].includes(status);
+  const automatic = status === "checking";
   const opening = status === "opened";
   const confirmed = !opening && (status === "confirmed" || data?.purchaseConfirmed);
   const held = !opening && (status === "held" || data?.purchaseHeld);
