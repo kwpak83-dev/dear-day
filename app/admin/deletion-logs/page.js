@@ -23,7 +23,7 @@ const runResult=(run)=>{
  const needsReview=["unconfirmed","photoNeedsReview","photoFailedTotal","photoReviewTotal"].some(key=>Number(summary[key])>0);
  return {status:run.http_status>=400||run.failed_count>0?"오류 확인":needsReview?"결과 확인 필요":run.result_mode==="disabled"?"비활성":run.result_mode==="dry-run"?"모의 실행":run.result_mode==="execute"||run.result_mode==="enroll-only"?"정상 실행":"상태 미확인",details:details.join(" · ")};
 };
-const cell={padding:"10px 8px",borderBottom:"1px solid #e9e2dc",textAlign:"left",fontSize:13};
+const cell={padding:"11px 10px",borderBottom:"1px solid #e9e2dc",textAlign:"left",fontSize:13};
 const short=(value)=>value?value.slice(0,8)+"…":"-";
 const emailCell={...cell,maxWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
 const compactCell={...cell,whiteSpace:"nowrap"};
@@ -32,6 +32,7 @@ export default function DeletionLogsPage(){
  const [days,setDays]=useState("7"),[eventInput,setEventInput]=useState(""),[eventId,setEventId]=useState(""),[page,setPage]=useState(1);
  const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
  const [review,setReview]=useState(null),[reviewing,setReviewing]=useState(false);
+ const [showAllRuns,setShowAllRuns]=useState(false);
  const [deleting,setDeleting]=useState(false),[photoNotice,setPhotoNotice]=useState("");
  const reviewScope=JSON.stringify([days,eventId]);
  const currentReview=review?.scope===reviewScope?review:null;
@@ -87,7 +88,7 @@ export default function DeletionLogsPage(){
  },[days,eventId,page]);
  useEffect(()=>{void load();},[load]);
  const summary=[["초대장 삭제 완료",data?.completed],["사진 삭제 완료",data?.counts.done],["사진 정리 대기",data?.counts.pending],["사진 재시도",data?.counts.retry],["사진 삭제 실패",data?.counts.failed],["보류 기록",data?.counts.held]];
- return <main style={{maxWidth:1100,margin:"28px auto",padding:"0 16px 60px",color:"#26375b"}}>
+ return <main className="deletion-admin" style={{maxWidth:1100,margin:"28px auto",padding:"0 16px 60px",color:"#26375b"}}>
   <div style={{fontSize:11,letterSpacing:2,color:"#284c9a",fontWeight:700}}>ADMIN · DELETION LOGS</div>
   <h1 style={{fontFamily:"serif",fontSize:"clamp(30px,5vw,46px)",margin:"10px 0"}}>초대장 삭제 로그 관리</h1>
   <AdminDesignNav current="deletion-logs"/>
@@ -103,38 +104,38 @@ export default function DeletionLogsPage(){
   {error&&<p role="alert" style={{color:"#ae3434"}}>{error}</p>}
   {data?.uploadReservationsEnabled===false&&<p role="alert" style={{padding:"12px 14px",border:"1px solid #e2b77c",borderRadius:8,color:"#8c5a2c",background:"#fff8ec"}}>새 사진 업로드의 예약 기능이 비활성화되어 있습니다. 전용 폴더 사진 정리는 초대장 귀속을 확인해 처리합니다.</p>}
   <h2 style={{fontSize:21}}>선택 기간 집계</h2>
-  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,margin:"18px 0 30px"}}>
+  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,margin:"10px 0 20px"}}>
    {summary.map(([label,value])=><div key={label} style={{padding:17,border:"1px solid #e1e5ed",borderRadius:12,background:"#fff"}}><div style={{fontSize:12,color:"#6d778a"}}>{label}</div><strong style={{display:"block",fontSize:27,marginTop:6}}>{loading?"…":value??"-"}</strong></div>)}
   </div>
   <section style={{padding:16,border:"1px solid #e1e5ed",borderRadius:12,marginBottom:24}}>
-    <h2 style={{fontSize:21,marginTop:0}}>보류 사진 재확인</h2>
-    <button type="button" disabled={reviewing||loading||deleting||!data} onClick={()=>void recheckPhotos()} style={{padding:"9px 14px",border:"1px solid #cbd2df",borderRadius:6}}>{reviewing?"재확인 중…":"보류 사진 재확인"}</button>
-    <div aria-live="polite">
+    <div className="deletion-section-head"><h2>보류 사진 재확인</h2>
+    <button type="button" disabled={reviewing||loading||deleting||!data} onClick={()=>void recheckPhotos()} style={{padding:"9px 14px",border:"1px solid #cbd2df",borderRadius:6}}>{reviewing?"재확인 중…":"보류 사진 재확인"}</button></div>
+    <div className="deletion-hold-grid" aria-live="polite">
       <p><strong>선택 기간 · 보류 기록 {data?.counts.held??"—"}건</strong><br/>{reviewSummary(currentReview?.result?.selected)}</p>
       <p><strong>전체 누적{eventId?" · 검색한 초대장":""} · 보류 기록 {data?.allTimePhotoHolds??"—"}건</strong><br/>{reviewSummary(currentReview?.result?.overall)}</p>
       {currentReview?.error&&<p role="alert">{currentReview.error}</p>}
     </div>
-    <h3>실제 잔존 사진</h3>
+    {currentReview?.result?.remaining?.length>0&&<h3>실제 잔존 사진</h3>}
     {photoNotice&&<p role="status">{photoNotice}</p>}
-    {currentReview?.result?.remaining?.length===0&&<p>재확인에서 발견된 잔존 사진이 없습니다.</p>}
+    {currentReview?.result?.remaining?.length===0&&<p className="deletion-success">✓ 실제 잔존 사진이 없습니다.</p>}
     {currentReview?.result?.remaining?.map(photo=><article key={photo.path} style={{display:"flex",gap:16,flexWrap:"wrap",padding:"12px 0",borderTop:"1px solid #e1e5ed"}}>
-      {photo.previewUrl?<img src={photo.previewUrl} referrerPolicy="no-referrer" alt="잔존 사진 미리보기" loading="lazy" width={120} height={90} style={{objectFit:"contain"}}/>:<p>미리보기 이용 불가</p>}
+      {photo.previewUrl?<img src={photo.previewUrl} referrerPolicy="no-referrer" alt="잔존 사진 미리보기" loading="lazy" width={96} height={96} style={{objectFit:"contain",width:96,height:96,borderRadius:8,background:"#f5f6fa"}}/>:<p>미리보기 이용 불가</p>}
       <div style={{flex:"1 1 250px",minWidth:0,overflowWrap:"anywhere"}}>
         {photo.title&&<strong>{photo.title}</strong>}
         <div>초대장 ID {photo.eventId}</div>
         <div>보류 기록 시각 {fmt(photo.heldAt)}</div>
         <div>Storage 경로 <code>{photo.path}</code></div>
         <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
-          <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(photo.path);setPhotoNotice("Storage 경로를 복사했습니다.");}catch{setPhotoNotice("경로를 복사하지 못했습니다.");}}}>경로 복사</button>
-          <button type="button" disabled={deleting||reviewing} onClick={()=>void deletePhoto(photo)}>사진 삭제</button>
+          <button className="deletion-outline" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(photo.path);setPhotoNotice("Storage 경로를 복사했습니다.");}catch{setPhotoNotice("경로를 복사하지 못했습니다.");}}}>경로 복사</button>
+          <button className="deletion-danger" type="button" disabled={deleting||reviewing} onClick={()=>void deletePhoto(photo)}>사진 삭제</button>
         </div>
       </div>
     </article>)}
   </section>
-  <h2 style={{fontSize:21}}>매일 자동삭제 실행 이력</h2>
+  <div className="deletion-section-head"><h2>매일 자동삭제 실행 이력</h2>{(data?.runs?.length||0)>5&&<button type="button" className="deletion-outline" aria-expanded={showAllRuns} onClick={()=>setShowAllRuns(v=>!v)}>{showAllRuns?"접기":`전체 ${data.runs.length}건 보기`}</button>}</div>
   {!data?.runLogsAvailable&&<p style={{fontSize:13,color:"#8c5a2c"}}>실행 이력 테이블이 아직 적용되지 않았습니다. Supabase 마이그레이션 적용 후부터 기록됩니다.</p>}
   <div style={{overflowX:"auto",marginBottom:28}}><table style={{width:"100%",borderCollapse:"collapse",minWidth:680}}><thead><tr>{["실행 일시","작업","결과","작업 건수","실패 건수"].map(x=><th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>
-   {(data?.runs||[]).map(x=><tr key={x.id}><td style={cell}>{fmt(x.finished_at)}</td><td style={cell}>{{schedule:"만료 일정 확인",cleanup:"초대장 자동삭제","storage-cleanup":"사진 정리"}[x.task]||x.task}</td><td style={cell}>{runResult(x).status} (HTTP {x.http_status})<div style={{fontSize:11,color:"#68748a"}}>{runResult(x).details}</div></td><td style={cell}>{runCountLabel[x.task]||"처리 건수"}: {x.processed_count}</td><td style={cell}>{x.failed_count}</td></tr>)}
+   {(showAllRuns?(data?.runs||[]):(data?.runs||[]).slice(0,5)).map(x=><tr key={x.id}><td style={cell}>{fmt(x.finished_at)}</td><td style={cell}>{{schedule:"만료 일정 확인",cleanup:"초대장 자동삭제","storage-cleanup":"사진 정리"}[x.task]||x.task}</td><td style={cell}>{runResult(x).status} (HTTP {x.http_status})<div style={{fontSize:11,color:"#68748a"}}>{runResult(x).details}</div></td><td style={cell}>{runCountLabel[x.task]||"처리 건수"}: {x.processed_count}</td><td style={cell}>{x.failed_count}</td></tr>)}
    {!loading&&!data?.runs?.length&&<tr><td colSpan={5} style={cell}>조회된 자동 실행 기록이 없습니다.</td></tr>}
   </tbody></table></div>
   {!!data?.auditUndated&&<p style={{fontSize:12,color:"#a36522"}}>기존 삭제 감사 기록 {data.auditUndated}건은 날짜 정보가 없어 조회 기간과 관계없이 표시됩니다. 날짜를 임의로 추정하지 않았습니다.</p>}
@@ -190,5 +191,23 @@ export default function DeletionLogsPage(){
    <button disabled={loading||page*20>=Math.max(data?.auditTotal||0,data?.jobTotal||0,data?.anonymousAuditTotal||0)} onClick={()=>setPage(x=>x+1)}>다음</button>
   </div>
   <p style={{marginTop:24,color:"#7b8494",fontSize:12}}>삭제 완료는 DB 기록 기준입니다. 파일 삭제는 별도 작업 상태가 ‘완료’일 때만 완료로 표시합니다. 예약 작업의 실행 결과는 상단 자동삭제 실행 이력에서 확인할 수 있습니다. 기록은 새 이력 테이블 적용 후 실행부터 쌓입니다.</p>
+ <style jsx>{`
+ .deletion-admin h2 {font-size:20px; margin:18px 0 10px; line-height:1.4;}
+ .deletion-admin h3 {font-size:16px;margin:16px 0 8px;}
+ .deletion-section-head {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;}
+ .deletion-section-head h2 {margin:0!important;font-size:20px;}
+ .deletion-hold-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+ .deletion-hold-grid p {margin:0;padding:14px;border:1px solid #e1e5ed;border-radius:10px;background:#fff;font-size:13px;line-height:1.7;}
+ .deletion-hold-grid strong {font-size:15px;}
+ .deletion-outline,.deletion-danger {padding:8px 12px;border-radius:6px;border:1px solid #cbd2df;background:#fff;color:#26375b;font-size:13px;cursor:pointer;}
+ .deletion-danger {background:#b83b3b;border-color:#b83b3b;color:white;}
+ .deletion-danger:disabled {opacity:.5;cursor:not-allowed;}
+ .deletion-success {color:#226a4c;background:#eef7f1;padding:10px 12px;border-radius:8px;font-size:14px;margin:12px 0 0;}
+ .deletion-admin table {background:#fff;}
+ .deletion-admin th {background:#f5f6fa;white-space:nowrap;font-weight:600;}
+ .deletion-admin tbody tr:hover {background:#fafbfe;}
+ .deletion-admin article {font-size:13px;line-height:1.7;}
+ @media(max-width:600px){.deletion-hold-grid{grid-template-columns:1fr;}.deletion-section-head h2{font-size:18px;}.deletion-admin h2{font-size:18px!important;}}
+ `}</style>
  </main>;
 }
