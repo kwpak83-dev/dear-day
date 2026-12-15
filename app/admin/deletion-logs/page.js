@@ -5,6 +5,10 @@ import AdminDesignNav from "../admin-design-nav";
 
 const fmt=(value)=>value?new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",hour12:false}):"-";
 const statusLabel={pending:"대기",retry:"재시도",done:"완료",failed:"삭제 실패"};
+const holdStatus={missing:"파일 없음 확인 완료",remaining:"실제 잔존",unconfirmed:"미확인"};
+const reviewSummary=counts=>counts
+  ? Object.entries(holdStatus).map(([key,label])=>`${label} ${counts[key]}건`).join(" · ")
+  : "보류 사진 재확인 전";
 const runModeLabel={execute:"실행","enroll-only":"일정 등록","dry-run":"모의 실행",disabled:"비활성"};
 const runCountLabel={schedule:"검사 건수",cleanup:"삭제 건수","storage-cleanup":"제거 건수"};
 const runResult=(run)=>{
@@ -14,7 +18,7 @@ const runResult=(run)=>{
    if(typeof summary[field]==="number")details.push(`${label} ${summary[field]}건`);
  }
  if(run.task==="storage-cleanup"&&[summary.photoPendingTotal,summary.photoRetryTotal,summary.photoFailedTotal,summary.photoReviewTotal].every(Number.isInteger)){
-    details.push(`누적 대기 ${summary.photoPendingTotal} · 재시도 ${summary.photoRetryTotal} · 실패 ${summary.photoFailedTotal} · 확인 필요 ${summary.photoReviewTotal}`);
+    details.push(`실행 당시 전체 누적 · 대기 ${summary.photoPendingTotal} · 재시도 ${summary.photoRetryTotal} · 실패 ${summary.photoFailedTotal} · 확인 필요 ${summary.photoReviewTotal}`);
  }
  const needsReview=["unconfirmed","photoNeedsReview","photoFailedTotal","photoReviewTotal"].some(key=>Number(summary[key])>0);
  return {status:run.http_status>=400||run.failed_count>0?"오류 확인":needsReview?"결과 확인 필요":run.result_mode==="disabled"?"비활성":run.result_mode==="dry-run"?"모의 실행":run.result_mode==="execute"||run.result_mode==="enroll-only"?"정상 실행":"상태 미확인",details:details.join(" · ")};
@@ -27,6 +31,23 @@ const EmailCell=({email})=><td style={emailCell} title={email||"확인 불가"}>
 export default function DeletionLogsPage(){
  const [days,setDays]=useState("7"),[eventInput,setEventInput]=useState(""),[eventId,setEventId]=useState(""),[page,setPage]=useState(1);
  const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+ const [review,setReview]=useState(null),[reviewing,setReviewing]=useState(false);
+ const reviewScope=JSON.stringify([days,eventId]);
+ const currentReview=review?.scope===reviewScope?review:null;
+ async function recheckPhotos(){
+   setReviewing(true);
+   setReview(null);
+   try{
+     const token=(await getSupabaseBrowserClient().auth.getSession()).data.session?.access_token;
+     if(!token)throw new Error("관리자 로그인이 필요합니다.");
+     const params=new URLSearchParams({days,photoReview:"1"});
+     if(eventId)params.set("event",eventId);
+     const response=await fetch("/api/admin/deletion-logs?"+params,{headers:{Authorization:`Bearer ${token}`},cache:"no-store"});
+     if(!response.ok)throw new Error("보류 사진을 재확인하지 못했습니다.");
+     setReview({scope:reviewScope,result:await response.json()});
+   }catch(e){setReview({scope:reviewScope,error:e.message});}
+   finally{setReviewing(false);}
+ }
  const load=useCallback(async()=>{
    setLoading(true);setError("");
    try{
@@ -46,7 +67,7 @@ export default function DeletionLogsPage(){
    }catch(e){setError(e.message);setData(null);}finally{setLoading(false);}
  },[days,eventId,page]);
  useEffect(()=>{void load();},[load]);
- const summary=[["초대장 삭제 완료",data?.completed],["사진 삭제 완료",data?.counts.done],["사진 정리 대기",data?.counts.pending],["사진 재시도",data?.counts.retry],["사진 삭제 실패",data?.counts.failed],["확인 필요",data?.counts.held]];
+ const summary=[["초대장 삭제 완료",data?.completed],["사진 삭제 완료",data?.counts.done],["사진 정리 대기",data?.counts.pending],["사진 재시도",data?.counts.retry],["사진 삭제 실패",data?.counts.failed],["보류 기록",data?.counts.held]];
  return <main style={{maxWidth:1100,margin:"28px auto",padding:"0 16px 60px",color:"#26375b"}}>
   <div style={{fontSize:11,letterSpacing:2,color:"#284c9a",fontWeight:700}}>ADMIN · DELETION LOGS</div>
   <h1 style={{fontFamily:"serif",fontSize:"clamp(30px,5vw,46px)",margin:"10px 0"}}>초대장 삭제 로그 관리</h1>
@@ -62,9 +83,19 @@ export default function DeletionLogsPage(){
   </div>
   {error&&<p role="alert" style={{color:"#ae3434"}}>{error}</p>}
   {data?.uploadReservationsEnabled===false&&<p role="alert" style={{padding:"12px 14px",border:"1px solid #e2b77c",borderRadius:8,color:"#8c5a2c",background:"#fff8ec"}}>새 사진 업로드의 예약 기능이 비활성화되어 있습니다. 전용 폴더 사진 정리는 초대장 귀속을 확인해 처리합니다.</p>}
+  <h2 style={{fontSize:21}}>선택 기간 집계</h2>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,margin:"18px 0 30px"}}>
    {summary.map(([label,value])=><div key={label} style={{padding:17,border:"1px solid #e1e5ed",borderRadius:12,background:"#fff"}}><div style={{fontSize:12,color:"#6d778a"}}>{label}</div><strong style={{display:"block",fontSize:27,marginTop:6}}>{loading?"…":value??"-"}</strong></div>)}
   </div>
+  <section style={{padding:16,border:"1px solid #e1e5ed",borderRadius:12,marginBottom:24}}>
+    <h2 style={{fontSize:21,marginTop:0}}>보류 사진 재확인</h2>
+    <button type="button" disabled={reviewing||loading||!data} onClick={()=>void recheckPhotos()} style={{padding:"9px 14px",border:"1px solid #cbd2df",borderRadius:6}}>{reviewing?"재확인 중…":"보류 사진 재확인"}</button>
+    <div aria-live="polite">
+      <p><strong>선택 기간 · 보류 기록 {data?.counts.held??"—"}건</strong><br/>{reviewSummary(currentReview?.result?.selected)}</p>
+      <p><strong>전체 누적{eventId?" · 검색한 초대장":""} · 보류 기록 {data?.allTimePhotoHolds??"—"}건</strong><br/>{reviewSummary(currentReview?.result?.overall)}</p>
+      {currentReview?.error&&<p role="alert">{currentReview.error}</p>}
+    </div>
+  </section>
   <h2 style={{fontSize:21}}>매일 자동삭제 실행 이력</h2>
   {!data?.runLogsAvailable&&<p style={{fontSize:13,color:"#8c5a2c"}}>실행 이력 테이블이 아직 적용되지 않았습니다. Supabase 마이그레이션 적용 후부터 기록됩니다.</p>}
   <div style={{overflowX:"auto",marginBottom:28}}><table style={{width:"100%",borderCollapse:"collapse",minWidth:680}}><thead><tr>{["실행 일시","작업","결과","작업 건수","실패 건수"].map(x=><th key={x} style={cell}>{x}</th>)}</tr></thead><tbody>
@@ -80,7 +111,7 @@ export default function DeletionLogsPage(){
   </tbody></table></div>
   <h2 style={{fontSize:21}}>사진 정리 기록 <small style={{fontSize:13,fontWeight:400}}>총 {data?.jobTotal??"-"}건</small></h2>
   <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",minWidth:1420,tableLayout:"fixed"}}><colgroup><col style={{width:170}}/><col style={{width:95}}/><col style={{width:215}}/><col style={{width:200}}/><col style={{width:170}}/><col style={{width:125}}/><col style={{width:85}}/><col style={{width:125}}/><col style={{width:65}}/><col style={{width:90}}/></colgroup><thead><tr>{["갱신 일시","사용자 이름","로그인 ID (이메일)","초대장 제목","행사 일시","초대장 ID","파일 유형","상태","시도","진단"].map(x=><th key={x} style={{...cell,whiteSpace:"nowrap",background:"#f5f6fa"}}>{x}</th>)}</tr></thead><tbody>
-   {(data?.jobs||[]).map(x=><tr key={x.id}><td style={compactCell}>{fmt(x.updated_at)}</td><td style={compactCell}>{x.userName||"확인 불가"}</td><EmailCell email={x.loginEmail}/><td style={emailCell} title={x.event_title||"기록 없음"}>{x.event_title||"기록 없음"}</td><td style={compactCell}>{fmt(x.event_starts_at)}</td><td style={compactCell} title={x.event_id}>{short(x.event_id)}</td><td style={compactCell}>{x.bucket==="invitation-photos"?"사진":"BGM"}</td><td style={compactCell}>{x.review?"확인 필요":statusLabel[x.status]||x.status}</td><td style={compactCell}>{x.attempts}</td><td style={compactCell}>{x.errorFlag?"확인 필요":"-"}</td></tr>)}
+   {(data?.jobs||[]).map(x=><tr key={x.id}><td style={compactCell}>{fmt(x.updated_at)}</td><td style={compactCell}>{x.userName||"확인 불가"}</td><EmailCell email={x.loginEmail}/><td style={emailCell} title={x.event_title||"기록 없음"}>{x.event_title||"기록 없음"}</td><td style={compactCell}>{fmt(x.event_starts_at)}</td><td style={compactCell} title={x.event_id}>{short(x.event_id)}</td><td style={compactCell}>{x.bucket==="invitation-photos"?"사진":"BGM"}</td><td style={compactCell}>{x.review?(holdStatus[currentReview?.result?.jobStates[x.id]?.status]||"미확인"):statusLabel[x.status]||x.status}</td><td style={compactCell}>{x.attempts}</td><td style={compactCell}>{currentReview?.result?.jobStates[x.id]?.safety ? `초대장 단위 안전 검토 대상 ${currentReview.result.jobStates[x.id].safety.eligible}건` : x.errorFlag ? "확인 필요" : "-"}</td></tr>)}
    {!loading&&!data?.jobs?.length&&<tr><td colSpan={10} style={cell}>조회된 파일 정리 기록이 없습니다.</td></tr>}
   </tbody></table></div>
   <h2 style={{fontSize:21,marginTop:30}}>초대장별 Supabase 사진 삭제 검증</h2>

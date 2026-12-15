@@ -1,7 +1,9 @@
 import { invitationDeletionTime } from "../../../../lib/invitation-retention";
-import { reportExpiredInvitationPhotos } from "../../../../lib/scoped-invitation-storage-worker.mjs";
+import { countPhotoCleanupStatuses, reportExpiredInvitationPhotos } from "../../../../lib/scoped-invitation-storage-worker.mjs";
+import { reviewPhotoHolds } from "../../../../lib/invitation-photo-hold-review.mjs";
 import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 const auditTime = (row) => row.recorded_at || null;
 
 export async function GET(request) {
@@ -26,6 +28,14 @@ export async function GET(request) {
   if(!Number.isSafeInteger(page)||page<1||page>1000)return Response.json({error:"잘못된 페이지"},{status:400});
   const since=days==="all"?null:new Date(Date.now()-Number(days)*86400000).toISOString();
   try{
+    if(params.get("photoReview")==="1"){
+      const reviewDb=createClient(url,serviceKey,{
+        auth:{autoRefreshToken:false,persistSession:false},
+        global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(4000)})}
+      });
+      const review=await reviewPhotoHolds(reviewDb,{since,eventId:search});
+      return Response.json(review,{headers:{"Cache-Control":"no-store"}});
+    }
     const offset=(page-1)*20;
     const auditBase=(columns,options)=>{let q=db.from("invitation_deletion_audit").select(columns,options);if(since)q=q.gte("recorded_at",since);if(search)q=q.eq("event_id",search);return q;};
     const jobBase=(columns,options)=>{let q=db.from("invitation_storage_cleanup_jobs").select(columns,options).eq("bucket","invitation-photos");if(since)q=q.gte("updated_at",since);if(search)q=q.eq("event_id",search);return q;};
@@ -59,7 +69,13 @@ export async function GET(request) {
     counts.retry=Math.max(0,counts.retry-counts.blockedRetry);
     counts.held+=counts.blockedPending+counts.blockedRetry;
     const auditHolds=await db.rpc("count_unqueued_invitation_photo_holds",{p_since:since,p_event:search||null});
-    if(!auditHolds.error)counts.held+=Number(auditHolds.data)||0;
+    counts.held=auditHolds.error?null:counts.held+(Number(auditHolds.data)||0);
+    const [globalPhotoCounts,globalAuditHolds]=await Promise.all([
+      countPhotoCleanupStatuses(db,search||null).catch(()=>null),
+      db.rpc("count_unqueued_invitation_photo_holds",{p_since:null,p_event:search||null})
+    ]);
+    const allTimePhotoHolds=globalPhotoCounts&&!globalAuditHolds.error
+      ? globalPhotoCounts.held+(Number(globalAuditHolds.data)||0):null;
     const auditPage=a.data||[];
     const auditByEvent=new Map();
     // Always resolve the latest audit for each photo job, regardless of audit pagination.
@@ -182,7 +198,7 @@ export async function GET(request) {
       runs,runLogsAvailable,uploadReservationsEnabled:process.env.INVITATION_UPLOAD_RESERVATIONS_READY==="true",
       audits:auditPage.map(({photo_cleanup_holds,...x})=>({...x,created_at:auditTime(x),loginEmail:emailByOwner.get(x.owner_id)||null,userName:nameByOwner.get(x.owner_id)||null})),auditTotal,
       jobs:(j.data||[]).map(({last_error,...job})=>({...job,loginEmail:emailByOwner.get(job.owner_id)||null,userName:nameByOwner.get(job.owner_id)||null,event_title:auditByEvent.get(job.event_id)?.event_title||null,event_starts_at:auditByEvent.get(job.event_id)?.event_starts_at||null,review: typeof last_error==="string"&&(last_error.startsWith("Preserved:")||last_error==="Storage reference or ownership requires review"),errorFlag:Boolean(last_error)})),
-      jobTotal,counts,completed:completedCount,page,auditTruncated:false,auditUndated:0
+      jobTotal,counts,allTimePhotoHolds,completed:completedCount,page,auditTruncated:false,auditUndated:0
     },{headers:{"Cache-Control":"no-store"}});
   }catch(error){
     console.error("Deletion logs query failed",{stage:error.queryStage,code:error.dbCode,message:error.dbMessage||error.message});
