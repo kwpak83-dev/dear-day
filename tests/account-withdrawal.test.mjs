@@ -61,6 +61,57 @@ const withdrawalFixture = (owner, other, status) => `
       insert into smartstore_orders(product_order_id,paid_at,granted_at,user_id) values ('101',now(),now(),'${owner}'),('102',now(),null,null);
     `;
 
+test("withdrawal groups deletion history by KST date and type, suppresses small groups and expires it", { skip: !engine }, async () => {
+  const { PGlite } = await import(pathToFileURL(engine).href);
+  const db = new PGlite();
+  const owner = randomUUID(), other = randomUUID(), event = randomUUID();
+  const migration = name => readFile(new URL("../supabase/migrations/" + name, import.meta.url), "utf8");
+  const read = async sql => (await db.query(sql)).rows;
+  try {
+    await db.exec(withdrawalFixture(owner,other,event));
+    await db.exec(`
+      create table events_recovery_backup_20260925(owner_id uuid);
+      create table admin_invitation_access_logs(owner_id uuid);
+      alter table invitation_deletion_audit add event_id uuid, add recorded_at timestamptz not null default now(),
+        add details text, add outcome text, add photo_cleanup_holds jsonb, add event_title text;
+      alter table invitation_storage_cleanup_jobs add status text;
+    `);
+    await db.exec(await migration("202612140001_account_withdrawal.sql"));
+    await db.exec(await migration("202612150002_withdrawal_anonymous_deletion_history.sql"));
+    await db.query(`insert into invitation_deletion_audit(owner_id,event_id,details,outcome,photo_cleanup_holds,event_title,recorded_at)
+      values ($1,$2,'Automatic 30-day DB deletion committed','completed','[{"path":"private/photo"},{"path":"private/held"}]','Private Title',now()),
+        ($1,gen_random_uuid(),'Automatic 30-day deletion','failed','[]','Private Title',now()),
+        ($1,gen_random_uuid(),'Automatic 30-day deletion','skipped','[]','Private Title',now()),
+        ($1,$3,'Owner deletion committed','completed',null,'Another Title',now()),
+        ($1,gen_random_uuid(),'Owner deletion committed','completed','[]','Expired Title',
+          ((now() at time zone 'Asia/Seoul')::date-90+time '00:00') at time zone 'Asia/Seoul'),
+        ($4,$2,'Owner deletion committed','completed','[]','Unrelated Title',now())`, [owner,event,randomUUID(),other]);
+    await db.query("insert into invitation_storage_cleanup_jobs values($1,$2,'invitation-photos','private/photo','done'),($1,$2,'invitation-bgm','private/sound','done')",[owner,event]);
+    await db.query("insert into account_withdrawals(user_id,status_key) values($1,$2)",[owner,randomUUID()]);
+    const prepare = () => db.query("select prepare_account_withdrawal_auth_delete($1) as ready",[owner]);
+    assert.equal((await prepare()).rows[0].ready,false);
+    await db.exec("delete from events; delete from storage.objects");
+    assert.equal((await prepare()).rows[0].ready,true);
+    assert.equal((await prepare()).rows[0].ready,true);
+    assert.deepEqual(await read(`select deletion_kind,completed_count,failed_count,skipped_count,photo_target_count,photo_completed_count,photo_unknown_count
+      from anonymous_invitation_deletion_history order by deletion_kind`),[
+      {deletion_kind:"automatic",completed_count:1,failed_count:1,skipped_count:1,photo_target_count:2,photo_completed_count:1,photo_unknown_count:0},
+      {deletion_kind:"manual",completed_count:1,failed_count:0,skipped_count:0,photo_target_count:0,photo_completed_count:0,photo_unknown_count:1},
+    ]);
+    assert.deepEqual(await read("select owner_id from invitation_deletion_audit"),[{owner_id:other}]);
+    const archived=await read("select * from anonymous_invitation_deletion_history");
+    assert.deepEqual(Object.keys(archived[0]).sort(),["completed_count","deleted_on_kst","deletion_kind","failed_count","photo_completed_count","photo_target_count","photo_unknown_count","skipped_count"]);
+    assert.deepEqual(await read("select deletion_kind from admin_anonymous_invitation_deletion_history"),[{deletion_kind:"automatic"}]);
+    await db.exec(`insert into anonymous_invitation_deletion_history
+      values ((now() at time zone 'Asia/Seoul')::date-90,'automatic',3,0,0,0,0,0),
+      ((now() at time zone 'Asia/Seoul')::date-89,'automatic',3,0,0,0,0,0)`);
+    assert.equal((await read("select count(*)::int as count from admin_anonymous_invitation_deletion_history"))[0].count,2);
+    await db.exec("set role service_role; select purge_anonymous_invitation_deletion_history(); reset role;");
+    assert.equal((await read("select count(*)::int as count from anonymous_invitation_deletion_history"))[0].count,3);
+    assert.equal((await read("select has_table_privilege('authenticated','anonymous_invitation_deletion_history','select') as allowed"))[0].allowed,false);
+  } finally { await db.close(); }
+});
+
 test("withdrawal binds OAuth identity and preserves order facts before account deletion", { skip: !engine }, async () => {
   const { PGlite } = await import(pathToFileURL(engine).href);
   const db = new PGlite();
