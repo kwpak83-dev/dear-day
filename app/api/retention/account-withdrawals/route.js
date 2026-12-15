@@ -20,8 +20,10 @@ export async function GET(request) {
     const results = await Promise.all([
       db.from("account_withdrawal_records").delete().lte("purge_at", now),
       db.from("account_withdrawal_requests").delete().lte("expires_at", now),
+      db.rpc("purge_anonymous_invitation_deletion_history"),
     ]);
-    if (results.some(result => result.error)) throw Error("WITHDRAWAL_PURGE");
+    if (results.some((result,index) => result.error &&
+      !(index===2 && ["PGRST202","42883"].includes(result.error.code)))) throw Error("WITHDRAWAL_PURGE");
     const retained = await db.from("account_withdrawal_retained_files").select("path").lte("purge_at", now).limit(5);
     if (retained.error) throw retained.error;
     for (const { path } of retained.data) {

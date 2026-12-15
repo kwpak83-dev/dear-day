@@ -1,25 +1,69 @@
 import { invitationDeletionTime } from "../../../../lib/invitation-retention";
-import { countPhotoCleanupStatuses, reportExpiredInvitationPhotos } from "../../../../lib/scoped-invitation-storage-worker.mjs";
+import { countPhotoCleanupStatuses, removeAndVerify, reportExpiredInvitationPhotos } from "../../../../lib/scoped-invitation-storage-worker.mjs";
 import { reviewPhotoHolds } from "../../../../lib/invitation-photo-hold-review.mjs";
+import { inspectStorageReferences } from "../../../../lib/invitation-storage-references";
 import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const auditTime = (row) => row.recorded_at || null;
 
-export async function GET(request) {
+async function authorize(request, bounded=false) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !serviceKey || !publicKey) return Response.json({error:"관리자 서비스를 준비하지 못했어요."},{status:503});
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"");
   if (!token) return Response.json({error:"로그인이 필요합니다."},{status:401});
-  const db = createClient(url,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
+  const db = createClient(url,serviceKey,{
+    auth:{autoRefreshToken:false,persistSession:false},
+    ...(bounded?{global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(4000)})}}:{})
+  });
   const {data:{user},error:authError}=await db.auth.getUser(token);
   if (authError || !user) return Response.json({error:"로그인이 만료되었습니다."},{status:401});
   const scoped=createClient(url,publicKey,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{autoRefreshToken:false,persistSession:false}});
   const {data:isAdmin,error:adminError}=await scoped.rpc("is_admin");
   if(adminError || isAdmin!==true) return Response.json({error:"관리자 권한이 없습니다."},{status:403});
+  return {db,user,url};
+}
+
+export async function POST(request) {
+  const access=await authorize(request,true);
+  if(access instanceof Response)return access;
+  const body=await request.json().catch(()=>null);
+  const {eventId,path}=body||{};
+  if(typeof eventId!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(eventId)
+    ||typeof path!=="string"||!path||path.length>1024||body?.confirmed!==true){
+    return Response.json({error:"삭제 대상을 다시 확인해 주세요."},{status:400});
+  }
+  const {db,user,url}=access;
+  try{
+    const references=await inspectStorageReferences(db,{supabaseUrl:url,bucket:"invitation-photos",path});
+    if(references.referenced)return Response.json({error:"다른 초대장에서 사용하는 사진입니다."},{status:409});
+    const claim=await db.rpc("claim_admin_held_photo",{p_admin:user.id,p_event:eventId,p_path:path});
+    if(claim.error?.code==="22023")return Response.json({error:"소유권·참조 또는 보류 상태를 확인할 수 없어 삭제를 중단했습니다."},{status:409});
+    const photo=claim.data?.[0];
+    if(claim.error||!photo||photo.storage_path!==path)throw Error("Photo deletion claim unavailable");
+    let verified=false;
+    try{
+      verified=await removeAndVerify(db.storage.from("invitation-photos"),photo.storage_path);
+    }catch{
+      // Log the unconfirmed attempt even when Storage times out.
+    }
+    const settled=await db.rpc("settle_admin_held_photo",{p_admin:user.id,p_request:photo.request_id,p_verified:verified});
+    if(settled.error||settled.data!==true||!verified){
+      return Response.json({error:"파일 삭제 완료와 감사 기록을 확인하지 못했습니다. 상태를 재확인해 주세요."},{status:502});
+    }
+    return Response.json({deleted:true},{headers:{"Cache-Control":"no-store"}});
+  }catch{
+    return Response.json({error:"사진 삭제 검증을 완료하지 못했습니다."},{status:503});
+  }
+}
+
+export async function GET(request) {
   const params=new URL(request.url).searchParams;
+  const access=await authorize(request,params.get("photoReview")==="1");
+  if(access instanceof Response)return access;
+  const {db}=access;
   const days=params.get("days")||"7";
   if(!["7","30","all"].includes(days))return Response.json({error:"잘못된 조회 기간"},{status:400});
   const search=(params.get("event")||"").trim();
@@ -29,11 +73,7 @@ export async function GET(request) {
   const since=days==="all"?null:new Date(Date.now()-Number(days)*86400000).toISOString();
   try{
     if(params.get("photoReview")==="1"){
-      const reviewDb=createClient(url,serviceKey,{
-        auth:{autoRefreshToken:false,persistSession:false},
-        global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(4000)})}
-      });
-      const review=await reviewPhotoHolds(reviewDb,{since,eventId:search});
+      const review=await reviewPhotoHolds(db,{since,eventId:search});
       return Response.json(review,{headers:{"Cache-Control":"no-store"}});
     }
     const offset=(page-1)*20;
@@ -95,6 +135,29 @@ export async function GET(request) {
     if(search)completedQuery=completedQuery.eq("event_id",search);
     const completedResult=await completedQuery;
     if(completedResult.error)throw Object.assign(new Error("completed audit count query failed"),{queryStage:"audit-count",dbCode:completedResult.error.code,dbMessage:completedResult.error.message});
+    let anonymousAudits=[],anonymousAuditTotal=0,anonymousHistoryAvailable=null;
+    // The anonymous history has no invitation key and cannot match an ID search.
+    if(!search){
+      const sinceKst=days==="all"?null:new Date(Date.now()+9*3600000-(Number(days)-1)*86400000).toISOString().slice(0,10);
+      const history=(columns,options)=>{
+        const q=db.from("admin_anonymous_invitation_deletion_history").select(columns,options);
+        return sinceKst?q.gte("deleted_on_kst",sinceKst):q;
+      };
+      const total=await history("deleted_on_kst",{count:"exact",head:true});
+      anonymousHistoryAvailable=!total.error;
+      if(!anonymousHistoryAvailable && !["42P01","PGRST205"].includes(total.error.code)){
+        throw Object.assign(new Error("anonymous history count failed"),{queryStage:"anonymous-history",dbCode:total.error.code});
+      }
+      if(anonymousHistoryAvailable){
+        anonymousAuditTotal=total.count||0;
+        if(offset<anonymousAuditTotal){
+          const entries=await history("deleted_on_kst,deletion_kind,completed_count,failed_count,skipped_count,photo_target_count,photo_completed_count,photo_unknown_count")
+            .order("deleted_on_kst",{ascending:false}).order("deletion_kind").range(offset,offset+19);
+          if(entries.error)throw Object.assign(new Error("anonymous history query failed"),{queryStage:"anonymous-history",dbCode:entries.error.code});
+          anonymousAudits=entries.data||[];
+        }
+      }
+    }
     const completedCount=completedResult.count||0;
     const runQuery=db.from("invitation_retention_run_logs").select("id,task,started_at,finished_at,http_status,result_mode,processed_count,failed_count,result_summary").order("finished_at",{ascending:false}).limit(days==="all"?300:days==="30"?150:60);
     const runResult=await runQuery;
@@ -198,6 +261,7 @@ export async function GET(request) {
       runs,runLogsAvailable,uploadReservationsEnabled:process.env.INVITATION_UPLOAD_RESERVATIONS_READY==="true",
       audits:auditPage.map(({photo_cleanup_holds,...x})=>({...x,created_at:auditTime(x),loginEmail:emailByOwner.get(x.owner_id)||null,userName:nameByOwner.get(x.owner_id)||null})),auditTotal,
       jobs:(j.data||[]).map(({last_error,...job})=>({...job,loginEmail:emailByOwner.get(job.owner_id)||null,userName:nameByOwner.get(job.owner_id)||null,event_title:auditByEvent.get(job.event_id)?.event_title||null,event_starts_at:auditByEvent.get(job.event_id)?.event_starts_at||null,review: typeof last_error==="string"&&(last_error.startsWith("Preserved:")||last_error==="Storage reference or ownership requires review"),errorFlag:Boolean(last_error)})),
+      anonymousAudits,anonymousAuditTotal,anonymousHistoryAvailable,
       jobTotal,counts,allTimePhotoHolds,completed:completedCount,page,auditTruncated:false,auditUndated:0
     },{headers:{"Cache-Control":"no-store"}});
   }catch(error){

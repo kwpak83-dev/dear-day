@@ -8,7 +8,7 @@ test("rechecks 133 historical holds, preserves audit rows, and uses dry-run for 
     updated_at: "2026-11-23T00:00:00Z",
   }));
   const audits = [{
-    event_id: "event", owner_id: "owner", recorded_at: "2026-11-23T00:00:00Z",
+    event_id: "event", owner_id: "owner", event_title: "원래 초대장", recorded_at: "2026-11-23T00:00:00Z",
     photo_cleanup_holds: [{ path: jobs[0].storage_path }],
   }];
   const rpc = [];
@@ -21,7 +21,8 @@ test("rechecks 133 historical holds, preserves audit rows, and uses dry-run for 
       };
       return query;
     },
-    storage: { from: () => ({ info: async path => path === jobs[132].storage_path
+    storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: "https://example.test/signed" } }),
+      info: async path => path === jobs[132].storage_path
       ? { data: { size: 1 } }
       : { error: { statusCode: "404", message: "Object not found" } } }) },
     async rpc(name, args) {
@@ -33,6 +34,10 @@ test("rechecks 133 historical holds, preserves audit rows, and uses dry-run for 
   assert.deepEqual(result.overall, { missing: 132, remaining: 1, unconfirmed: 0 });
   assert.deepEqual(result.selected, { missing: 0, remaining: 0, unconfirmed: 0 });
   assert.equal(result.jobStates[132].safety.eligible, 1);
+  assert.deepEqual(result.remaining, [{
+    eventId: "event", title: "원래 초대장", heldAt: jobs[132].updated_at,
+    path: jobs[132].storage_path, previewUrl: "https://example.test/signed",
+  }]);
   assert.deepEqual(rpc, [["recover_deleted_invitation_photos", { p_event: "event", p_apply: false }]]);
   const timedOut = await reviewPhotoHolds(db, { deadline: 0 });
   assert.deepEqual(timedOut.overall, { missing: 0, remaining: 0, unconfirmed: 133 });
