@@ -98,6 +98,11 @@ export default function ReviewEventsAdmin() {
           <label key={key}>{label} (KST) <input type="date" required={settings.enabled} value={settings[key]??""}
             onChange={event=>update(key,event.target.value||null)} /></label>)}
         {intFields.map(([key,label])=>
+          key==="validity_days"?<label key={key}>지급일 기준 유효기간 <select style={{display:"block",width:"100%",marginTop:5}} required={settings.enabled} value={settings[key]??""} onChange={event=>update(key,event.target.value===""?null:Number(event.target.value))}>
+            <option value="" disabled>유효기간 선택</option>
+            {[[30,"1개월"],[90,"3개월"],[180,"6개월"],[365,"1년"],[730,"2년"],[1095,"3년"],[1825,"5년"]].map(([days,name])=><option key={days} value={days}>{name} ({days.toLocaleString()}일)</option>)}
+            {settings[key]!=null&&![30,90,180,365,730,1095,1825].includes(Number(settings[key]))&&<option value={settings[key]}>기존 설정 ({settings[key]}일)</option>}
+          </select></label>:
           <label key={key}>{label} <input type="number" min="1" max="10000" required={settings.enabled||key==="reward_quantity"}
             value={settings[key]??""} onChange={event=>update(key,event.target.value===""?null:Number(event.target.value))} /></label>)}
         <button className="re-primary" disabled={busy}>설정 저장</button>
