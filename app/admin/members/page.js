@@ -94,13 +94,13 @@ function SignupSetting({token}){
  return <section style={{...section,display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:14}}>
   <div>
    <strong style={{fontSize:16}}>신규 회원가입 허용</strong>
-   <p style={{margin:"5px 0 0",color:"#64748b"}}>변경 즉시 적용됩니다. 기존 회원은 항상 로그인할 수 있습니다.</p>
+   <p style={{margin:"5px 0 0",color:"#64748b"}}>{enabled===null?"현재 상태 확인 필요":enabled?"현재 신규 회원가입 허용 중":"현재 신규 회원가입 차단 중"}</p><p style={{margin:"4px 0 0",color:"#64748b",fontSize:13}}>변경 즉시 적용됩니다. 기존 회원은 항상 로그인할 수 있습니다.</p>
    {error&&<p role="alert" style={{color:"#9b3e32"}}>{error}</p>}
   </div>
   <button type="button" role="switch" aria-label="신규 회원가입 허용" aria-checked={enabled===true}
    disabled={enabled===null||saving} onClick={toggle}
-   style={{...btn,borderRadius:24,minWidth:88,fontWeight:700,background:enabled?"#284b73":"#f4f6fa",color:enabled?"white":"#384963"}}>
-   {saving?"저장 중":enabled===null?"확인 중":enabled?"ON":"OFF"}
+   style={{display:"inline-flex",alignItems:"center",gap:10,padding:6,border:0,background:"transparent",fontWeight:700,color:enabled?"#15803d":"#64748b"}}>
+   <span>{saving?"저장 중":enabled===null?"확인 중":enabled?"ON":"OFF"}</span><span aria-hidden="true" style={{display:"inline-flex",alignItems:"center",justifyContent:enabled?"flex-end":"flex-start",width:48,height:28,padding:4,boxSizing:"border-box",borderRadius:14,background:enabled?"#16a34a":"#a0a6af"}}><span style={{width:20,height:20,borderRadius:"50%",background:"#fff"}}/></span>
   </button>
  </section>;
 }

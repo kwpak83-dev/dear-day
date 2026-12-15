@@ -17,6 +17,7 @@ const date = value => value ? new Date(value).toLocaleString("ko-KR",{timeZone:"
 export default function ReviewEventsAdmin() {
   const [data,setData] = useState(null);
   const [settings,setSettings] = useState(null);
+  const [customValidity,setCustomValidity]=useState(false);
   const [status,setStatus] = useState("pending");
   const [page,setPage] = useState(0);
   const [selected,setSelected] = useState([]);
@@ -98,6 +99,13 @@ export default function ReviewEventsAdmin() {
           <label key={key}>{label} (KST) <input type="date" required={settings.enabled} value={settings[key]??""}
             onChange={event=>update(key,event.target.value||null)} /></label>)}
         {intFields.map(([key,label])=>
+          key==="validity_days"?<label key={key}>지급일 기준 유효기간 <select style={{display:"block",width:"100%",marginTop:5}} required={settings.enabled} value={customValidity||(settings[key]!=null&&![30,90,180,365,730,1095,1825].includes(Number(settings[key])))?"custom":settings[key]??""} onChange={event=>{const value=event.target.value;setCustomValidity(value==="custom");if(value!=="custom")update(key,value===""?null:Number(value));}}>
+            <option value="" disabled>유효기간 선택</option>
+            {[[30,"1개월"],[90,"3개월"],[180,"6개월"],[365,"1년"],[730,"2년"],[1095,"3년"],[1825,"5년"]].map(([days,name])=><option key={days} value={days}>{name} ({days.toLocaleString()}일)</option>)}
+            <option value="custom">직접 입력</option>
+          </select>
+          {(customValidity||(settings[key]!=null&&![30,90,180,365,730,1095,1825].includes(Number(settings[key]))))&&<input aria-label="유효 일수 직접 입력" placeholder="유효 일수 입력" type="number" min="1" max="10000" step="1" required value={settings[key]??""} onChange={event=>update(key,event.target.value===""?null:Number(event.target.value))}/>}
+          </label>:
           <label key={key}>{label} <input type="number" min="1" max="10000" required={settings.enabled||key==="reward_quantity"}
             value={settings[key]??""} onChange={event=>update(key,event.target.value===""?null:Number(event.target.value))} /></label>)}
         <button className="re-primary" disabled={busy}>설정 저장</button>
