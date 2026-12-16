@@ -8,6 +8,7 @@ export default function LoginRecovery() {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     function show(event) {
+      if (window.location.pathname === "/withdrawal/accepted") return;
       setPrompt(event.detail);
       dialog.current.showModal();
     }
