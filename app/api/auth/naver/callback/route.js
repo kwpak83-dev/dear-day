@@ -6,6 +6,8 @@ import { TERMS_VERSION, PRIVACY_VERSION } from "../../../../../lib/consent";
 import { recordNaverRecipient, normalizeRecipient, recipientKeys } from "../../../../../lib/smartstore/recipient";
 import { finishNaverWithdrawal, withdrawalEnabled, withdrawalRedirect, withdrawalStateCookie } from "../../../../../lib/account-withdrawal";
 
+export const maxDuration = 60;
+
 const NAVER_TOKEN_URL = "https://nid.naver.com/oauth2.0/token";
 const NAVER_PROFILE_URL = "https://openapi.naver.com/v1/nid/me";
 const NAVER_AGREEMENT_URL = "https://openapi.naver.com/v1/nid/agreement";
