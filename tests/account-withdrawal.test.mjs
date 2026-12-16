@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
-import { processAccountWithdrawal } from "../lib/account-withdrawal.js";
+import { processAccountWithdrawal, processNewAccountWithdrawal } from "../lib/account-withdrawal.js";
 
 const engine = process.env.TEST_PGLITE_MODULE;
 const withdrawalFixture = (owner, other, status) => `
@@ -372,6 +372,72 @@ test("worker leaves failed operations pending and retries without reporting comp
   assert.equal((await processAccountWithdrawal(db)).complete,true);
   assert.equal(deleteAttempts,2);
   assert.equal(settled.filter(fields=>fields.completed_at).length,1);
+});
+
+test("immediate cleanup targets the accepted member, shares the Cron lease and completes all batches", async () => {
+  const job = { user_id: "accepted", status_key: "key" };
+  const calls = [];
+  let lease = null, completed = false, events = [{ id: "event", updated_at: "saved" }];
+  let files = [{ bucket: "invitation-photos", path: "accepted/photo.webp" }];
+  let unlock;
+  const eventPaused = new Promise(resolve => { unlock = resolve; });
+  let eventStarted;
+  const eventReached = new Promise(resolve => { eventStarted = resolve; });
+  const db = {
+    from(table) {
+      let update;
+      const chain = {
+        select: () => chain, is: () => chain, or: () => chain, order: () => chain, limit: () => chain,
+        eq(field, value) {
+          if (field === "user_id" || field === "owner_id") assert.equal(value, job.user_id);
+          return chain;
+        },
+        update(fields) { update = fields; return chain; },
+        then(resolve) {
+          let data = [];
+          if (table === "events") data = events;
+          if (table === "account_withdrawal_files") data = files;
+          if (table === "account_withdrawals") {
+            if (update) {
+              lease = update.lease_until;
+              completed ||= Boolean(update.completed_at);
+              data = [job];
+            } else if (!lease && !completed) data = [job];
+          }
+          resolve({ data });
+        },
+      };
+      return chain;
+    },
+    async rpc(name) {
+      calls.push(name);
+      if (name === "delete_withdrawn_invitation") {
+        eventStarted();
+        await eventPaused;
+        events = [];
+        return { data: true };
+      }
+      if (name === "account_withdrawal_file_action") return { data: "remove" };
+      if (name === "finish_account_withdrawal_file") files = [];
+      return { data: true };
+    },
+    storage: { from: () => ({ remove: async () => { calls.push("storage.remove"); return {}; } }) },
+    auth: { admin: { deleteUser: async id => { assert.equal(id, job.user_id); calls.push("auth.deleteUser"); return {}; } } },
+  };
+
+  await processNewAccountWithdrawal(db, job.user_id, 0);
+  assert.deepEqual(calls, []);
+  const immediate = processNewAccountWithdrawal(db, job.user_id);
+  await eventReached;
+  try {
+    assert.deepEqual(await processAccountWithdrawal(db), { processed: false });
+  } finally {
+    unlock();
+  }
+  await immediate;
+  assert.equal(completed, true);
+  assert.deepEqual(calls, ["delete_withdrawn_invitation", "account_withdrawal_file_action", "storage.remove",
+    "finish_account_withdrawal_file", "prepare_account_withdrawal_auth_delete", "auth.deleteUser"]);
 });
 
 const postgresImage = process.env.TEST_POSTGRES_IMAGE;

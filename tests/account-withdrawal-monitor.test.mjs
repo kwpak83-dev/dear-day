@@ -66,6 +66,7 @@ function fixture(t) {
       }
       return Response.json(url.searchParams.get("last_error")==="not.is.null"?state.failures:[]);
     }
+    if(path.endsWith("/rpc/purge_anonymous_invitation_deletion_history"))return new Response(null,{status:204});
     if(path.endsWith("/events"))return Response.json({message:"fixture error"},{status:500});
     if(method==="DELETE")return state.failPurge
       ?Response.json({message:"fixture error"},{status:500}):new Response(null,{status:204});
@@ -112,6 +113,7 @@ test("only authenticated scheduled cleanup writes the cron start and actual resu
   assert.equal((await cron.GET(cronRequest(false))).status,200);
   assert.equal(records().length,0);
   assert.deepEqual(await (await cron.GET(cronRequest(true))).json(),{processed:0});
+  assert.ok(state.calls.some(call=>call.path.endsWith("/rpc/purge_anonymous_invitation_deletion_history")));
   assert.deepEqual(records().map(call=>call.method),["POST","PATCH"]);
   assert.equal(records().at(-1).body.status,"finished");
   assert.equal(records().at(-1).body.completed_jobs,0);
