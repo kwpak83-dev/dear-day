@@ -61,7 +61,7 @@ const withdrawalFixture = (owner, other, status) => `
       insert into smartstore_orders(product_order_id,paid_at,granted_at,user_id) values ('101',now(),now(),'${owner}'),('102',now(),null,null);
     `;
 
-test("withdrawal groups deletion history by KST date and type, suppresses small groups and expires it", { skip: !engine }, async () => {
+test("production withdrawal cleanup fixes preserve KST deletion history and permit scoped Cron expiry", { skip: !engine }, async () => {
   const { PGlite } = await import(pathToFileURL(engine).href);
   const db = new PGlite();
   const owner = randomUUID(), other = randomUUID(), event = randomUUID();
@@ -72,11 +72,14 @@ test("withdrawal groups deletion history by KST date and type, suppresses small 
     await db.exec(`
       create table events_recovery_backup_20260925(owner_id uuid);
       create table admin_invitation_access_logs(owner_id uuid);
+      alter role service_role bypassrls;
+      alter table gallery_storage_cleanup alter column owner_id type text using owner_id::text;
       alter table invitation_deletion_audit add event_id uuid, add recorded_at timestamptz not null default now(),
         add details text, add outcome text, add photo_cleanup_holds jsonb, add event_title text;
       alter table invitation_storage_cleanup_jobs add status text;
     `);
     await db.exec(await migration("202612140001_account_withdrawal.sql"));
+    await db.exec(await migration("202612140003_account_withdrawal_gallery_owner.sql"));
     await db.exec(await migration("202612150002_withdrawal_anonymous_deletion_history.sql"));
     await db.query(`insert into invitation_deletion_audit(owner_id,event_id,details,outcome,photo_cleanup_holds,event_title,recorded_at)
       values ($1,$2,'Automatic 30-day DB deletion committed','completed','[{"path":"private/photo"},{"path":"private/held"}]','Private Title',now()),
@@ -91,8 +94,32 @@ test("withdrawal groups deletion history by KST date and type, suppresses small 
     const prepare = () => db.query("select prepare_account_withdrawal_auth_delete($1) as ready",[owner]);
     assert.equal((await prepare()).rows[0].ready,false);
     await db.exec("delete from events; delete from storage.objects");
+    await db.query("insert into gallery_storage_cleanup values ($1,'target.jpg'),($2,'other.jpg')", [owner,other]);
+    await assert.rejects(prepare(), {code:"42883"});
+    assert.equal((await read("select count(*)::int as n from anonymous_invitation_deletion_history"))[0].n,0);
+    const definition = async () => (await read("select pg_get_functiondef('public.prepare_account_withdrawal_auth_delete(uuid)'::regprocedure) as ddl"))[0].ddl;
+    const beforeFix = await definition();
+
+    await db.query(`insert into account_withdrawal_requests(user_id,state_hash,expires_at)
+      values ($1,'expired',now()-interval '1 minute'),($2,'active',now()+interval '1 minute')`, [owner,other]);
+    const purgeRequests = () => db.exec("delete from account_withdrawal_requests where expires_at <= now()");
+    await db.exec("set role service_role");
+    await assert.rejects(purgeRequests(), {code:"42501"});
+    await db.exec("reset role");
+    await db.exec(await migration("202612160001_account_withdrawal_cleanup_fixes.sql"));
+    assert.equal(await definition(),beforeFix.replace(
+      "delete from public.gallery_storage_cleanup where owner_id=p_user;",
+      "delete from public.gallery_storage_cleanup where owner_id=p_user::text;",
+    ));
+    await db.exec("set role service_role");
+    await purgeRequests();
+    await assert.rejects(db.query("select state_hash from account_withdrawal_requests"), {code:"42501"});
+    await db.exec("reset role");
+    assert.deepEqual(await read("select state_hash from account_withdrawal_requests"),[{state_hash:"active"}]);
+
     assert.equal((await prepare()).rows[0].ready,true);
     assert.equal((await prepare()).rows[0].ready,true);
+    assert.deepEqual(await read("select owner_id,storage_path from gallery_storage_cleanup"),[{owner_id:other,storage_path:"other.jpg"}]);
     assert.deepEqual(await read(`select deletion_kind,completed_count,failed_count,skipped_count,photo_target_count,photo_completed_count,photo_unknown_count
       from anonymous_invitation_deletion_history order by deletion_kind`),[
       {deletion_kind:"automatic",completed_count:1,failed_count:1,skipped_count:1,photo_target_count:2,photo_completed_count:1,photo_unknown_count:0},

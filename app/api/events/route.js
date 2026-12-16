@@ -295,6 +295,7 @@ export async function POST(request) {
   }
   invitation = {
     ...invitation,
+    messageDecorationEnabled: (invitation.messageDecorationEnabled ?? existing?.settings?.messageDecorationEnabled) !== false,
     extendedEventInfoEnabled: isExtendedEventInfoEnabled({
       ...invitation,
       extendedEventInfoEnabled: invitation.extendedEventInfoEnabled ?? existing?.settings?.extendedEventInfoEnabled,

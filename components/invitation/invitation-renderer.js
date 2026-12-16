@@ -40,6 +40,7 @@ export default function InvitationRenderer({ invitation, eventKind, eventTypeCon
     ...(matrixFields.message?.state === "none" ? { message: "" } : {}),
   };
   const normalizedConfig = normalizeTemplateConfig(applyBodyStyleOverrides(templateConfig, invitation?.bodyStyleOverrides));
+  normalizedConfig.messageDecorationEnabled = invitation?.messageDecorationEnabled !== false;
   // Per-slot photo adjustments reuse the existing HERO crop/zoom renderer.
   // Only image properties are user-editable; the admin frame geometry stays fixed.
   const slotAdjustments = invitation?.heroSlotAdjustments && typeof invitation.heroSlotAdjustments === "object" ? invitation.heroSlotAdjustments : {};
