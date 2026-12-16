@@ -6,7 +6,7 @@ import { backgroundPatternStyle } from "../../lib/background-patterns";
 import { paperTextureImage, paperTextureOpacity, paperTextureSize } from "../../lib/paper-texture";
 import FittedHeroText from "./fitted-hero-text";
 import { getHeroFont } from "../../lib/hero-fonts";
-import { TEMPLATE_FONT_STACKS } from "../../lib/template-config";
+import { TEMPLATE_FONT_STACKS, templateDecorationsForSlot } from "../../lib/template-config";
 
 function rgba(hex, opacity) {
   if (!hex || typeof opacity !== "number") return null;
@@ -458,7 +458,8 @@ export function TemplateConfigHeroLayers({ config, assets = {}, presentation = {
 }
 
 export function TemplateConfigDecorations({ config, assets = {}, slot }) {
-  const decorations = config?.decorations?.filter((item) => item.visible && item.slot === slot && assets[item.assetId]) || [];
+  if (slot === "section" && config?.messageDecorationEnabled === false) return null;
+  const decorations = templateDecorationsForSlot(config, assets, slot);
   if (!decorations.length) return null;
   return <div className={`dd-template-decoration-layer dd-template-decoration-layer-${slot}`} aria-hidden="true">
     {decorations.map((item) => <img

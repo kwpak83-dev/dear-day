@@ -34,7 +34,7 @@ import { heroEditorPreviewDimensions, livePreviewPhoneScale } from "../../lib/in
 import { getSupabaseBrowserClient, sessionFetch } from "../../lib/supabase/browser";
 import InvitationRenderer, { TEMPLATE_IDS } from "../../components/invitation/invitation-renderer";
 import TemplateScreenEffect from "../../components/invitation/template-screen-effect";
-import { resolveHeroPhotoSlotSamples, TEMPLATE_FONT_OPTIONS } from "../../lib/template-config";
+import { normalizeTemplateConfig, resolveHeroPhotoSlotSamples, TEMPLATE_FONT_OPTIONS, templateDecorationsForSlot } from "../../lib/template-config";
 import { BODY_STYLE_PALETTES, normalizeBodyStyleOverrides } from "../../lib/body-style-overrides";
 import BodyStyleLivePreview from "../../components/invitation/body-style-live-preview";
 import InvitationMessagePreview from "../../components/invitation/invitation-message-preview";
@@ -231,7 +231,11 @@ brideMotherDeceased: false,
 date: "", time: "", venue: "", venueAddress: "", venueBuilding: "", venueDetail: "", transportPublicEnabled: false, transportPublic: "", transportCarEnabled: false, transportCar: "", transportParkingEnabled: false, transportParking: "", groomBank: "", groomAccount: "", groomAccountHolder: "", groomFatherBank: "", groomFatherAccount: "", groomFatherAccountHolder: "", groomMotherBank: "", groomMotherAccount: "", groomMotherAccountHolder: "", brideBank: "", brideAccount: "", brideAccountHolder: "", brideFatherBank: "", brideFatherAccount: "", brideFatherAccountHolder: "", brideMotherBank: "", brideMotherAccount: "", brideMotherAccountHolder: "", message: "" };
 const mapClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
 
-function Field({ label, children, fieldKey, hint }) { const icon = fieldKey === "date" ? "📅" : fieldKey === "time" ? "🕒" : fieldKey === "venue" ? "📍" : fieldKey === "venueAddress" ? "🗺️" : label === "상세주소" ? "🏢" : null; return <label className="form-field" data-field-key={fieldKey || undefined}><span>{icon ? `${icon}  ` : ""}{label}{hint && <small style={{ marginLeft: 6, fontSize: 11, fontWeight: 400, color: "#777", whiteSpace: "normal" }}>{hint}</small>}</span>{children}</label>; }
+function Field({ label, children, fieldKey, hint, inputId }) {
+  const icon = fieldKey === "date" ? "📅" : fieldKey === "time" ? "🕒" : fieldKey === "venue" ? "📍" : fieldKey === "venueAddress" ? "🗺️" : label === "상세주소" ? "🏢" : null;
+  const Container = inputId ? "div" : "label";
+  return <Container className="form-field" data-field-key={fieldKey || undefined}><span>{icon ? `${icon}  ` : ""}{inputId ? <label htmlFor={inputId}>{label}</label> : label}{hint && <small style={{ marginLeft: 6, fontSize: 11, fontWeight: 400, color: "#777", whiteSpace: "normal" }}>{hint}</small>}</span>{children}</Container>;
+}
 
 const parseBirthDate = value => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
@@ -1458,7 +1462,11 @@ export default function CreateInvitation() {
                     ? OPENING_MESSAGE_EXAMPLES
                     : null
         : null;
-      return <Field key={field.key} label={field.label}>
+      const messageInputId = field.key === "message" ? "invitation-message" : undefined;
+      const hasMessageDecoration = messageInputId && previewReady && templateDecorationsForSlot(
+        normalizeTemplateConfig(composedTemplateRender.config), composedTemplateRender.assets, "section",
+      ).some((item) => item.opacity > 0);
+      return <Field key={field.key} label={field.label} inputId={messageInputId}>
         {messageExamples && <select className="message-example-select" defaultValue="" onChange={(e) => {
           if (e.target.value === "direct") {
             update("message", "");
@@ -1475,8 +1483,12 @@ export default function CreateInvitation() {
           <div className="dd-message-linebreak-tools-head"><strong>✎ 줄바꿈 직접 편집</strong></div>
           <p>엔터로 줄바꿈을 조정할 수 있어요. 아래<br />미리보기에 바로 반영됩니다.</p>
         </div>}
-        <AutoHeightMessageTextarea value={invitation[field.key] || ""} onChange={(value) => update(field.key, value)} />
+        <AutoHeightMessageTextarea id={messageInputId} value={invitation[field.key] || ""} onChange={(value) => update(field.key, value)} />
         {field.key === "message" && <>
+          {hasMessageDecoration && <label className="dd-message-decoration-toggle">
+            <input type="checkbox" checked={invitation.messageDecorationEnabled !== false} onChange={(event) => update("messageDecorationEnabled", event.target.checked)} />
+            초대글 배경 장식 사용
+          </label>}
           {previewReady && <InvitationMessagePreview inline invitation={previewInvitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} templateId={invitation.templateId} templateConfig={composedTemplateRender.config} templateAssets={composedTemplateRender.assets} />}
           <p className="dd-message-linebreak-footnote">입력창의 자동 줄바꿈은 편집용입니다. 아래 실시간 미리보기가 실제 초대장과 같은 글꼴·여백·본문 폭으로 표시됩니다.</p>
         </>}
