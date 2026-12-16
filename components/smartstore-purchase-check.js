@@ -74,10 +74,12 @@ export default function SmartstorePurchaseCheck() {
     <p role="status">{message}</p>
     {manualAvailable && <>
       <p>결제 완료 후 30초 정도 기다려도 이용권이 반영되지 않으면 아래 버튼을 눌러 주세요.</p>
+      {!support && <p>{PURCHASE_SUPPORT_THRESHOLD}회 확인 후에도 이용권이 반영되지 않으면 고객센터에 문의하실 수 있어요.</p>}
       <button type="button" disabled={busy || seconds > 0} onClick={check}
         style={{padding:"8px 12px",border:"1px solid #d8cfc5",borderRadius:8,background:busy || seconds > 0 ? "#e9e5e1" : "#fff",color:"#59483a"}}>
         {busy ? "확인 중…" : "구매 내역 확인"}{seconds > 0 ? ` (${seconds}초)` : ""}
       </button>
+      {!support && <span style={{marginLeft:8,fontSize:12,color:"#82766d"}}>확인 {attempts}/{PURCHASE_SUPPORT_THRESHOLD}회</span>}
     </>}
     {support && <p>고객센터에서 구매 내역을 확인해 드려요. <a href="/my-inquiries"
       style={{display:"inline-block",padding:"6px 10px",border:"1px solid #d8cfc5",borderRadius:8,background:"#fff",color:"inherit"}}>문의하기</a></p>}
