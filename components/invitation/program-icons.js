@@ -1,4 +1,5 @@
-import { PROGRAM_ICON_IDS } from "../../lib/invitation-program";
+import { LEGACY_PROGRAM_ICON_IDS } from "../../lib/invitation-program";
+import { PROGRAM_EVENT_CLIPART, PROGRAM_EVENT_CLIPART_BY_ID, PROGRAM_EVENT_CLIPART_CATEGORIES } from "../../lib/program-event-clipart";
 
 // A single monochrome hand-drawn vocabulary shared by editor and published invitations.
 // SVG paths are authored locally; no external assets or fonts are required.
@@ -78,15 +79,18 @@ const drawings = {
 };
 export const PROGRAM_ICON_CATEGORIES = [
  {id:"all",label:"전체"}, {id:"wedding",label:"웨딩"}, {id:"celebration",label:"축하"},
- {id:"general",label:"일반"}, {id:"dining",label:"식사"}, {id:"concert",label:"음악회"}, {id:"other",label:"기타"}
+ {id:"general",label:"일반"}, {id:"dining",label:"식사"}, {id:"concert",label:"음악회"}, {id:"other",label:"기타"},
+ ...PROGRAM_EVENT_CLIPART_CATEGORIES,
 ];
 const groups = {wedding:["rings","dress","suit","bouquet","flower","book","church","microphone","music","host-script","officiant","officiant-book","groom-entry","bride-entry","couple-bow","vow-hands","declaration","parents-greeting","single-flower","applause","procession"],celebration:["cake","champagne","gift","balloons","crown","star","heart","ribbon"],general:["camera","microphone","music","clock","car","airplane"],dining:["dining","coffee"],concert:["grand-piano","violin","cello","classical-guitar","electric-guitar","saxophone","trumpet","flute","clarinet","french-horn","drum-set","harp","music-stand","conductor-baton","choir","music-notes","classical-ensemble","string-ensemble","wind-ensemble","band-ensemble","viola","double-bass","ukulele","pan-flute","oboe","bassoon","trombone","tuba","recorder","xylophone","marimba","timpani","tambourine","castanets","triangle","upright-piano","keyboard","organ","melodica","gayageum","haegeum","janggu","daegeum"],other:["leaf","tree"]};
 const names = ["반지","드레스","턱시도","부케","꽃","케이크","샴페인","카메라","마이크","음악","책/서약","선물","풍선","식기","커피","왕관","별","하트","리본","비행기","집/건물","나뭇잎","나무","시계","자동차","사회자 대본","사회자","주례사","신랑 입장","신부 입장","신랑신부 맞절","혼인서약","성혼선언","부모님 인사","꽃 한 송이","박수","행진","그랜드 피아노","바이올린","첼로","클래식 기타","일렉 기타","색소폰","트럼펫","플루트","클라리넷","호른","드럼 세트","하프","악보·보면대","지휘봉","합창단","음표","클래식 앙상블","현악 앙상블","관악 앙상블","밴드 앙상블","비올라","콘트라베이스","우쿨렐레","팬플루트","오보에","바순","트롬본","튜바","리코더","실로폰","마림바","팀파니","탬버린","캐스터네츠","트라이앵글","업라이트 피아노","전자 키보드","오르간","멜로디언","가야금","해금","장구","대금"];
-export const PROGRAM_ICONS = PROGRAM_ICON_IDS.map((id,i)=>({id,label:names[i],category:Object.keys(groups).find(group=>groups[group].includes(id))||"other"}));
-export default function ProgramIcon({id,size=42,className=""}) {
- if(!drawings[id] && !PROGRAM_ICON_IDS.includes(id)) return null;
- if (PROGRAM_ICON_IDS.includes(id)) {
-  return <img className={className} src={`/program-clipart/${id}.svg`} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{display:"block",objectFit:"contain",flexShrink:0}} />;
+export const PROGRAM_ICONS = [...LEGACY_PROGRAM_ICON_IDS.map((id,i)=>({id,label:names[i],category:Object.keys(groups).find(group=>groups[group].includes(id))||"other"})), ...PROGRAM_EVENT_CLIPART];
+export default function ProgramIcon({id,size=42,className="",lazy=false}) {
+ const clipart = PROGRAM_EVENT_CLIPART_BY_ID.get(id);
+ const legacy = LEGACY_PROGRAM_ICON_IDS.includes(id);
+ if(!drawings[id] && !legacy && !clipart) return null;
+ if (legacy || clipart) {
+  return <img className={className} src={clipart?.src || `/program-clipart/${id}.svg`} width={size} height={size} alt="" aria-hidden="true" draggable={false} loading={clipart && lazy ? "lazy" : undefined} style={{display:"block",objectFit:"contain",flexShrink:0}} />;
  }
  const colored = new Set(["rings", "dress", "suit", "gift"]).has(id);
  return <svg className={className} width={size} height={size} viewBox="0 0 48 48" fill="none" stroke="#654B42" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

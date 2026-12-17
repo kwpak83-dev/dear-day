@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composeHeroTextLayers, editHeroEnglishName, formatHeroSchedule, heroEnglishRoles, heroScheduleFormats, mergeHeroEnglishNames,
+import { composeHeroTextLayers, editHeroEnglishName, formatHeroSchedule, heroEnglishRoles, heroFieldsFor, heroScheduleFormats, mergeHeroEnglishNames,
   normalizeHeroBinding, normalizeHeroBoundOverrides, resolveHeroText } from '../lib/hero-text-binding.js';
 import { mergeCompletedTemplateSamples, sampleContentToInvitation } from '../lib/completed-template-sample.js';
+import { EVENT_KIND_OPTIONS } from '../lib/event-config.js';
 
 const layer = (target, options = {}) => ({
   id: 'layer-1', text: 'DEMO', source: 'name',
@@ -13,6 +14,30 @@ const wedding = {
   groomLastName: '박', groomFirstName: '정우', brideLastName: '김', brideFirstName: '수지',
   heroEnglishNames: { groom: { lastName: 'Park', firstName: 'Jungwoo' }, bride: { firstName: 'Suzy' } },
 };
+test('combined venue binding uses current venue and detail only in all six kinds', () => {
+  const preset = { id: 'place', source: 'custom', text: 'DEMO', binding: { type: 'field', target: 'venueWithDetail' },
+    x: 33, fontSize: 18, textWidthEnabled: true, textWidthPercent: 80 };
+  const [saved] = JSON.parse(JSON.stringify([preset]));
+  for (const [kind] of EVENT_KIND_OPTIONS) {
+    assert.ok(heroFieldsFor(kind).includes('venueWithDetail'));
+    const invitation = { heroPresetId: 'p1', venue: ' 디어데이 홀 ', venueAddress: '기본주소', venueDetail: '3층\n 사브홀' };
+    const [loaded] = composeHeroTextLayers([saved], invitation);
+    assert.deepEqual(loaded, saved);
+    const resolve = (patch = {}, rest) => resolveHeroText(loaded, context(kind, { ...invitation, ...patch }, rest));
+    assert.equal(resolve(), '디어데이 홀 3층 사브홀');
+    assert.equal(resolve({ venue: '새 장소', venueDetail: '2층' }, { allowDemo: false }), '새 장소 2층');
+    assert.equal(resolve({ venue: '' }), '3층 사브홀');
+    assert.equal(resolve({ venueDetail: '' }), '디어데이 홀');
+    assert.equal(resolve({ venue: '', venueDetail: '  ' }), '');
+    assert.equal(resolve({}, { fields: { venue: { state: 'none' } } }), '');
+    const overrides = normalizeHeroBoundOverrides({ p1: { place: '직접 입력' } });
+    assert.equal(resolve({ heroBoundTextOverrides: overrides }), '직접 입력');
+    delete overrides.p1.place;
+    assert.equal(resolve({ heroBoundTextOverrides: overrides }), '디어데이 홀 3층 사브홀');
+    const sample = mergeCompletedTemplateSamples({ venue: '디어데이 홀', venue_detail: '3층', venue_address: '기본주소' }, { venue_detail: '2층' });
+    assert.equal(resolveHeroText(loaded, context(kind, sampleContentToInvitation(sample, kind))), '디어데이 홀 2층');
+  }
+});
 test('bound names support the six event kinds, ordering, initials, lines and optional parts', () => {
   for (const [kind, target] of [['wedding','groom'],['first_birthday','childName'],['birthday','person1Name'],
     ['milestone_birthday','person1Name'],['gathering','hostName'],['opening','person1Name']]) {

@@ -1,5 +1,5 @@
 import { heroDecorImageSource } from "../../lib/hero-decor-overrides.mjs";
-import { resolveHeroText } from "../../lib/hero-text-binding";
+import { readHeroDirectText, resolveHeroText } from "../../lib/hero-text-binding";
 import HeroIntro from "./hero-intro";
 import HeroFontGate from "./hero-font-gate";
 import { backgroundPatternStyle } from "../../lib/background-patterns";
@@ -423,6 +423,8 @@ export function TemplateConfigHeroLayers({ config, assets = {}, presentation = {
         {config.hero.textLayers.filter((layer) => layer.visible !== false && (layer.binding || (layer.source && layer.source !== "custom") || layer.text?.trim())).map((layer) => {
           const boundText = resolveHeroText(layer, presentation);
           if (!boundText?.trim()) return null;
+          const singleLine = layer.binding?.type === "field" && layer.binding.target === "venueWithDetail"
+            && readHeroDirectText(presentation.heroTextContext?.invitation || {}, layer) === undefined;
           const birthdayTitle = presentation.eventKind === "first_birthday"
             ? boundText.match(/^(\S+)(의\s+첫\s*번째\s+생일)$/) : null;
           const renderedText = birthdayTitle
@@ -442,7 +444,7 @@ export function TemplateConfigHeroLayers({ config, assets = {}, presentation = {
             fontSize: designLength(Math.min(100, Math.max(8, Number(layer.fontSize ?? 32)))),
             fontWeight: getHeroFont(layer.fontId).weight ?? (layer.fontWeight === 700 ? 700 : 400),
             fontStyle: getHeroFont(layer.fontId).style || "normal",
-            color: layer.color || "#ffffff", whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+            color: layer.color || "#ffffff", whiteSpace: singleLine ? "nowrap" : "pre-wrap", overflowWrap: singleLine ? "normal" : "anywhere",
             opacity: layer.opacity ?? 1, letterSpacing: designLength(layer.letterSpacing ?? 0),
             lineHeight: layer.lineHeight ?? 1.5, textShadow,
             ...(stroke ? { WebkitTextStroke: `${designLength(stroke.width)} ${stroke.color}`, paintOrder: "stroke fill" } : {}),
