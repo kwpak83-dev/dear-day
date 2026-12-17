@@ -5,11 +5,11 @@ import { heroArc } from "../../lib/hero-text-curve.mjs";
 
 // Measure native line breaks outside the scaled/rotated preview, in the
 // same 390-unit design space as the straight HERO layers (8px side padding).
-function measureLines(text, width, font) {
+function measureLines(text, width, font, whiteSpace) {
   const probe = document.createElement("div");
   Object.assign(probe.style, font, {
     position: "fixed", visibility: "hidden", left: "0", top: "0",
-    width: Math.max(1, width - 16) + "px", whiteSpace: "pre-wrap",
+    width: Math.max(1, width - 16) + "px", whiteSpace,
     overflowWrap: "anywhere", lineHeight: "2", textAlign: "left",
   });
   document.body.append(probe);
@@ -47,13 +47,14 @@ export default function CurvedHeroText({ layer, text, textStyle, className, anim
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [lines, setLines] = useState([]);
   const { fontFamily, fontStyle, fontWeight, color, opacity } = textStyle;
+  const whiteSpace = textStyle.whiteSpace === "nowrap" ? "nowrap" : "pre-wrap";
   const size = Math.max(8, Math.min(100, layer.fontSize ?? 32));
   const spacing = layer.letterSpacing ?? 0;
   const available = 390 * width / 100;
 
   useLayoutEffect(() => {
     const font = { fontFamily, fontStyle, fontWeight, fontSize: size + "px", letterSpacing: spacing + "px" };
-    const measure = () => setLines(measureLines(text, available, font));
+    const measure = () => setLines(measureLines(text, available, font, whiteSpace));
     const onLoad = event => {
       if (event.fontfaces.some(face => fontFamily.includes(face.family.replace(/['"]/g, "")))) measure();
     };
@@ -61,7 +62,7 @@ export default function CurvedHeroText({ layer, text, textStyle, className, anim
     // HeroFontGate starts loading stylesheets during hydration.
     document.fonts?.addEventListener("loadingdone", onLoad);
     return () => document.fonts?.removeEventListener("loadingdone", onLoad);
-  }, [text, available, fontFamily, fontStyle, fontWeight, size, spacing]);
+  }, [text, available, fontFamily, fontStyle, fontWeight, size, spacing, whiteSpace]);
 
   if (!lines.length) return null;
   const boxWidth = Math.min(available, Math.max(...lines.map(line => line.length)) + 16);
