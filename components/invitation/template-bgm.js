@@ -49,7 +49,7 @@ export default function TemplateBgm({ src }) {
       showTimer = window.setTimeout(() => {
         if (hintDismissedRef.current) return;
         setShowHint(true);
-        hideTimer = window.setTimeout(() => setShowHint(false), 3000);
+        hideTimer = window.setTimeout(() => setShowHint(false), 7000);
       }, 300);
     }, { threshold: 0.5 });
     observer.observe(button);
