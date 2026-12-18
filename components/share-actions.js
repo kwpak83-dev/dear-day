@@ -4,6 +4,7 @@ import { PUBLIC_ORIGIN } from "../lib/public-origin.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { prepareKakaoImage } from "../lib/kakao-share-image";
+import { recordAnalytics } from "./analytics-collector";
 
 let qrCodePromise;
 function loadQrCode() {
@@ -50,7 +51,7 @@ export async function writeToClipboard(value) {
   if (!copied) throw new Error("Clipboard unavailable");
 }
 
-export default function ShareActions({ path, title = "DearDay 초대장", text, imageUrl = "", fallbackImageUrl = "", imageUnavailable = false, imageWidth = 800, imageHeight = 600, className = "", showPath = false, previewOnly = false, displayMode = "inline", renderMenuIcon }) {
+export default function ShareActions({ path, title = "DearDay 초대장", text, imageUrl = "", fallbackImageUrl = "", imageUnavailable = false, imageWidth = 800, imageHeight = 600, className = "", showPath = false, previewOnly = false, displayMode = "inline", renderMenuIcon, analyticsEventId }) {
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -97,6 +98,7 @@ export default function ShareActions({ path, title = "DearDay 초대장", text, 
     if (previewOnly) return showNotice("미리보기입니다. 발행 후 공유할 수 있어요.");
     try {
       await writeToClipboard(publicUrl());
+      if (analyticsEventId) void recordAnalytics("copy", analyticsEventId);
       showNotice(fallback ? "공유 기능을 지원하지 않아 링크를 복사했습니다." : "링크가 복사되었습니다.", true);
     } catch {
       showNotice("링크를 복사하지 못했습니다. 다시 시도해 주세요.");
@@ -114,6 +116,7 @@ export default function ShareActions({ path, title = "DearDay 초대장", text, 
   };
   const shareKakao = async () => {
     if (previewOnly) return showNotice("미리보기입니다. 발행 후 공유할 수 있어요.");
+    if (analyticsEventId) void recordAnalytics("kakao", analyticsEventId);
     if (imageUnavailable) return showNotice("외부에서 접근 가능한 HTTPS 공유 이미지가 준비되지 않았어요. 링크 복사 또는 일반 공유를 이용해 주세요.", false, 0);
     const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
     if (!jsKey) return showNotice("카카오 공유 설정을 확인해 주세요.");

@@ -32,7 +32,7 @@ function fixture(t) {
   });
   Object.assign(process.env,{NEXT_PUBLIC_SUPABASE_URL:origin,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"anon",
     SUPABASE_SERVICE_ROLE_KEY:"server",DEARDAY_SUPER_ADMIN_IDS:uid,CRON_SECRET:"fixture-secret"});
-  const state={admin:true,lastRun:null,failures:[],failPurge:false,jobPending:false,calls:[]};
+  const state={admin:true,lastRun:null,failures:[],failPurge:false,jobPending:false,analyticsInstalled:false,analyticsFailure:false,calls:[]};
   t.mock.method(globalThis,"fetch",async (input,init)=>{
     const request=new Request(input,init);
     const url=new URL(request.url);
@@ -67,6 +67,11 @@ function fixture(t) {
       return Response.json(url.searchParams.get("last_error")==="not.is.null"?state.failures:[]);
     }
     if(path.endsWith("/rpc/purge_anonymous_invitation_deletion_history"))return new Response(null,{status:204});
+    if(path.endsWith("/rpc/purge_analytics_raw")){
+      if(!state.analyticsInstalled)return Response.json({code:"PGRST202",message:"missing"},{status:404});
+      if(state.analyticsFailure)return Response.json({code:"57014",message:"timeout"},{status:500});
+      return Response.json({status:"finished",removed:0});
+    }
     if(path.endsWith("/events"))return Response.json({message:"fixture error"},{status:500});
     if(method==="DELETE")return state.failPurge
       ?Response.json({message:"fixture error"},{status:500}):new Response(null,{status:204});
@@ -117,10 +122,14 @@ test("only authenticated scheduled cleanup writes the cron start and actual resu
   assert.deepEqual(records().map(call=>call.method),["POST","PATCH"]);
   assert.equal(records().at(-1).body.status,"finished");
   assert.equal(records().at(-1).body.completed_jobs,0);
+  state.analyticsInstalled=true;
+  state.analyticsFailure=true;
   state.jobPending=true;
   assert.deepEqual(await (await cron.GET(cronRequest(true))).json(),{processed:1});
   assert.equal(records().at(-1).body.status,"retry_required");
   assert.equal(records().at(-1).body.retry_jobs,1);
+  assert.ok(state.calls.some(call=>call.path.endsWith("/rpc/purge_analytics_raw")&&call.body.p_scope==="sessions"));
+  assert.ok(state.calls.some(call=>call.path.endsWith("/rpc/purge_analytics_raw")&&call.body.p_scope==="hits"));
   state.failPurge=true;
   assert.equal((await cron.GET(cronRequest(true))).status,503);
   assert.equal(records().at(-1).body.status,"failed");

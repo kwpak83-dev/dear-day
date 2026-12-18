@@ -32,6 +32,7 @@ import { matchesCompletedTemplate, findLegacyCompletedTemplate, completedTemplat
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { heroEditorPreviewDimensions, livePreviewPhoneScale } from "../../lib/invitation-preview-layout.mjs";
 import { getSupabaseBrowserClient, sessionFetch } from "../../lib/supabase/browser";
+import { recordAnalytics } from "../../components/analytics-collector";
 import InvitationRenderer, { TEMPLATE_IDS } from "../../components/invitation/invitation-renderer";
 import TemplateScreenEffect from "../../components/invitation/template-screen-effect";
 import { normalizeTemplateConfig, resolveHeroPhotoSlotSamples, TEMPLATE_FONT_OPTIONS, templateDecorationsForSlot } from "../../lib/template-config";
@@ -1763,7 +1764,10 @@ export default function CreateInvitation() {
     }
     const invitationForValidation = { ...invitation, galleryImages: galleryPhotos.map((photo) => photo.url).filter(Boolean) };
     const missingFields = getAllMissingRequiredFields(invitationForValidation, invitation.eventKind, eventTypeConfig);
-    if (!missingFields.length) return true;
+    if (!missingFields.length) {
+      if (eventStatus !== "published") void recordAnalytics("complete", null, true);
+      return true;
+    }
 
     const message = `필수 항목을 입력해 주세요: ${missingFields.join(", ")}`;
     setFlowNotice(message);
