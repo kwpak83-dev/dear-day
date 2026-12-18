@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { processAccountWithdrawal, withdrawalDb } from "../../../../lib/account-withdrawal";
 import { finishWithdrawalCronRecord, startWithdrawalCronRecord } from "../../../../lib/account-withdrawal-monitor";
+import { runAnalyticsRetention } from "../../../../lib/analytics-retention.mjs";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -14,6 +15,12 @@ export async function GET(request) {
   const db = withdrawalDb();
   if (!db) return Response.json({ error: "Unavailable" }, { status: 503 });
   const runId = await startWithdrawalCronRecord(db, request);
+  // Independent maintenance uses its own bounded requests and keeps the
+  // existing withdrawal response, deadline and run status contract.
+  const analytics = runAnalyticsRetention(withdrawalDb(3000)).then(result => {
+    if (result.status === "failed") console.warn("Analytics retention failed; retry on next daily Cron", result);
+    else if (result.status !== "not_installed") console.info("Analytics retention", result);
+  });
   let processed = 0, completed = 0, retries = 0;
   try {
     const now = new Date().toISOString();
@@ -44,9 +51,11 @@ export async function GET(request) {
       if (result.pending) retries++;
     }
     await finishWithdrawalCronRecord(db, runId, retries ? "retry_required" : "finished", processed, completed, retries);
+    await analytics;
     return Response.json({ processed }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     await finishWithdrawalCronRecord(db, runId, "failed", processed, completed, retries);
+    await analytics;
     return Response.json({ error: "Withdrawal retry required" }, { status: 503 });
   }
 }

@@ -10,6 +10,7 @@ export default function AdminDesignNav({ current = "" }) {
     ["reviews", "/admin/review-events", "리뷰 이벤트 관리"],
     ["members", "/admin/members", "전체 회원 관리"],
     ["deletion-logs", "/admin/deletion-logs", "삭제 로그 관리"],
+    ["analytics", "/admin/analytics", "관리자 통계"],
   ];
   return <nav aria-label="디자인 관리자 이동" style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",margin:"8px 0 16px"}}>
     {items.map(([key,href,label],index)=><span key={key} style={{display:"contents"}}>

@@ -4,6 +4,7 @@ import "./account-dialog.css";
 import DeveloperToolGuard from "../components/developer-tool-guard";
 import LoginRecovery from "../components/login-recovery";
 import SmartstoreLoginSync from "../components/smartstore-login-sync";
+import AnalyticsCollector from "../components/analytics-collector";
 
 const alexBrush = Alex_Brush({
   weight: "400",
@@ -33,6 +34,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <LoginRecovery />
+        <AnalyticsCollector />
         {children}
         {process.env.SMARTSTORE_SYNC_ENABLED === "true" && <SmartstoreLoginSync />}
         {process.env.VERCEL_ENV === "production" && <DeveloperToolGuard />}
