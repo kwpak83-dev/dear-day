@@ -1,11 +1,32 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import InvitationProgram from "../../components/invitation/invitation-program";
 import ProgramIcon, { PROGRAM_ICONS, PROGRAM_ICON_CATEGORIES } from "../../components/invitation/program-icons";
 import { normalizeProgram, PROGRAM_LIMITS, PROGRAM_DEFAULTS } from "../../lib/invitation-program";
 
-export default function ProgramEditor({ value, eventKind, onChange }) {
+export default function ProgramEditor({ value, eventKind, onChange, defaultProgram, onRestore }) {
   const program = normalizeProgram(value);
+  const titleId = useId();
+  const [restoreOpen,setRestoreOpen] = useState(false);
+  const restoreButton = useRef(null);
+  const restoreCancel = useRef(null);
+  const canRestore = program.enabled && Boolean(defaultProgram && onRestore);
+  const comparable = value => {
+    const normalized = normalizeProgram(value);
+    return JSON.stringify({...normalized,items:normalized.items.map(({id,...item})=>item)});
+  };
+  const restoreDisabled = !canRestore || comparable(program) === comparable(defaultProgram);
+  const closeRestore = () => {
+    setRestoreOpen(false);
+    requestAnimationFrame(()=>restoreButton.current?.focus());
+  };
+  useEffect(() => {
+    if (!restoreOpen) return;
+    restoreCancel.current?.focus();
+    const escape = event => { if (event.key === "Escape") closeRestore(); };
+    document.addEventListener("keydown",escape);
+    return () => document.removeEventListener("keydown",escape);
+  },[restoreOpen]);
   const [pickerId,setPickerId] = useState(null);
   const [category,setCategory] = useState("all");
   const [previewOpen,setPreviewOpen] = useState(false);
@@ -24,8 +45,19 @@ export default function ProgramEditor({ value, eventKind, onChange }) {
   const patch = values => commit({ ...program, ...values });
   const updateItem = (id, values) => patch({ items: program.items.map(item => item.id === id ? { ...item, ...values } : item) });
   return <div className="dd-program-editor" ref={editorRef}>
+    {restoreOpen && canRestore && <div className="modal-backdrop dd-publish-dialog-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeRestore();}}>
+      <section className="publish-confirm-card dd-publish-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId+"-restore"}>
+        <h2 id={titleId+"-restore"}>기본 식순을 복원할까요?</h2>
+        <p>현재 작성한 식순·일정이 기본 식순으로 변경됩니다.<br/><strong>기존에 수정한 내용은 사라집니다.</strong></p>
+        <div className="dd-publish-dialog-actions">
+          <button ref={restoreCancel} type="button" className="dd-publish-dialog-action dd-publish-dialog-secondary" onClick={closeRestore}>취소</button>
+          <button type="button" className="dd-publish-dialog-action dd-publish-dialog-primary" onClick={()=>{onRestore();closeRestore();}} disabled={restoreDisabled}>복원하기</button>
+        </div>
+      </section>
+    </div>}
     <div className="form-section dd-program-editor-fields">
-        <label className="form-field"><span>제목</span><input value={program.title} maxLength={PROGRAM_LIMITS.title} placeholder={PROGRAM_DEFAULTS[eventKind]?.title || "행사 일정"} onChange={event => patch({ title: event.target.value })} /></label>
+        {onRestore ? <div className="form-field"><div className="dd-program-title-row"><label htmlFor={titleId}>제목</label>{canRestore&&<button ref={restoreButton} type="button" className="dd-program-restore-button" disabled={restoreDisabled} onClick={()=>setRestoreOpen(true)}>↶ 기본 식순 복원</button>}</div><input id={titleId} value={program.title} maxLength={PROGRAM_LIMITS.title} placeholder={PROGRAM_DEFAULTS[eventKind]?.title || "행사 일정"} onChange={event => patch({ title: event.target.value })} /></div>
+          : <label className="form-field"><span>제목</span><input value={program.title} maxLength={PROGRAM_LIMITS.title} placeholder={PROGRAM_DEFAULTS[eventKind]?.title || "행사 일정"} onChange={event => patch({ title: event.target.value })} /></label>}
         <div className="dd-program-style-chooser"><strong>식순 디자인</strong><div className="dd-program-style-options">{[["editorial","감성 타임라인형","중앙 아이콘 타임라인"],["card","카드형","기존 리스트 디자인"]].map(([id,label,desc])=><button key={id} type="button" aria-pressed={program.style===id} className={program.style===id?"is-selected":""} onClick={()=>patch({style:id})}><span className="dd-program-style-symbol" aria-hidden="true">{id==="card"?"▤":"♧"}</span><strong>{label}</strong></button>)}</div><button type="button" className="dd-program-preview-button" style={{width:"100%",marginTop:10,minHeight:32,padding:"6px 10px",display:"flex",alignItems:"center",justifyContent:"center",gap:6,fontSize:12,lineHeight:"16px",border:"1px solid #b3b3b3",borderRadius:9,background:"#fff",color:"#222",boxShadow:"0 4px 10px rgba(0,0,0,.11), 0 1px 2px rgba(0,0,0,.05)",cursor:"pointer"}} onClick={()=>setPreviewOpen(true)}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg><span>식순 미리보기</span></button></div>
         <div style={{marginTop:10}}><label className="dd-transport-guide-toggle" style={{fontSize:13,fontWeight:500,lineHeight:1.5,display:"flex",alignItems:"center",gap:7}}><input type="checkbox" checked={program.displayMode === "time"} onChange={event => patch({ displayMode: event.target.checked ? "time" : "number" })} /> 시간 입력 사용</label><p style={{fontSize:12,lineHeight:1.5,margin:"5px 0 0",color:"#777"}}>최대 {PROGRAM_LIMITS.items}개까지 등록할 수 있어요. 시간 입력을 꺼도 기존 시간과 식순 내용은 유지됩니다.</p></div>
         {program.items.map((item, index) => <div key={item.id} className="dd-program-editor-item dd-program-editor-item--compact">

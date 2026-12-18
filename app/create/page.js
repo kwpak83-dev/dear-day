@@ -58,7 +58,7 @@ import InvitationNotice from "../invite/[slug]/invitation-notice";
 
 import GalleryEditor from "./gallery-editor";
 import ProgramEditor from "./program-editor";
-import { normalizeProgram, toggleProgram } from "../../lib/invitation-program";
+import { normalizeProgram, restoreInvitationProgramState, hasInitializedInvitationProgram, invitationProgramTemplateKey, editInvitationProgram, applyInvitationProgramDefault, invitationProgramDefault, selectInvitationProgramSample } from "../../lib/invitation-program";
 import { normalizeCoupleIntro, normalizeLoveStory } from "../../lib/wedding-story";
 import { clearAutomaticTransport, transportSuggestionPatch, carDirections, TRANSPORT_AUTO_FIELDS, getAutomaticTransport, applyAutomaticTransport, editTransportField, prepareTransportPlaceSelection, mergeTransportPublic } from "../../lib/transport-autofill";
 import { preparePhoto, prepareHeroPhoto, prepareKakaoSharePhoto } from "../../lib/prepare-photo";
@@ -216,7 +216,7 @@ function HeroPhotoSaturationSlider({ value, onChange }) {
   </label>;
 }
 
-const initialInvitation = { bodyStyleOverrides: {}, bgmMode: "none", program: { ...normalizeProgram(), style: "editorial" }, eventKind: "wedding", templateId: "", heroPresetId: "", heroSlotPhotos: {}, heroSlotAdjustments: {}, heroPhotoGrayscaleOverrides: {}, heroIntroOverrides: {}, heroTextOverrides: {}, heroLayerOverrides: {}, heroExtraTextLayers: [], heroPhotoFocusX: null, heroPhotoFocusY: null, heroPhotoZoom: null, heroPhotoFit: "cover", completedTemplateKey: "", rsvpEnabled: true, rsvpOptions: { mealEnabled: false, shuttleBusEnabled: false }, guestbookEnabled: true, eventTitle: "", eventSubtitle: "", hostName: "", person1Name: "", person1NameLastName: "", person1NameFirstName: "", person2Name: "", person2NameLastName: "", person2NameFirstName: "", childName: "", childNameLastName: "", childNameFirstName: "", parent1Name: "", parent2Name: "", birthDate: "", dueDate: "", age: "", anniversaryYears: "", organizationName: "", programName: "", details: "", externalLink: "", brandImageUrl: "", coverPhotoUrl: "", kakaoShareImageUrl: "",
+const initialInvitation = { bodyStyleOverrides: {}, bgmMode: "none", program: { ...normalizeProgram(), style: "editorial" }, programInitialized: false, programDefaultTemplateKey: "", eventKind: "wedding", templateId: "", heroPresetId: "", heroSlotPhotos: {}, heroSlotAdjustments: {}, heroPhotoGrayscaleOverrides: {}, heroIntroOverrides: {}, heroTextOverrides: {}, heroLayerOverrides: {}, heroExtraTextLayers: [], heroPhotoFocusX: null, heroPhotoFocusY: null, heroPhotoZoom: null, heroPhotoFit: "cover", completedTemplateKey: "", rsvpEnabled: true, rsvpOptions: { mealEnabled: false, shuttleBusEnabled: false }, guestbookEnabled: true, eventTitle: "", eventSubtitle: "", hostName: "", person1Name: "", person1NameLastName: "", person1NameFirstName: "", person2Name: "", person2NameLastName: "", person2NameFirstName: "", childName: "", childNameLastName: "", childNameFirstName: "", parent1Name: "", parent2Name: "", birthDate: "", dueDate: "", age: "", anniversaryYears: "", organizationName: "", programName: "", details: "", externalLink: "", brandImageUrl: "", coverPhotoUrl: "", kakaoShareImageUrl: "",
 coupleIntro: { enabled: false, title: "신랑·신부를 소개합니다", subtitle: "", groom: { photoUrl: "", intro: "", hashtags: [] }, bride: { photoUrl: "", intro: "", hashtags: [] } }, loveStory: { enabled: false, title: "우리의 이야기", beeEnabled: false, movingClipart: "none", items: [] }, parentsIntroEnabled: false, parent1PhotoUrl: "", parent1Intro: "", parent2PhotoUrl: "", parent2Intro: "", timelineEnabled: false, timelineMovingClipart: "none", timelineItems: [], parent1Phone: "", parent2Phone: "", groom: "", groomLastName: "", groomFirstName: "", groomPhone: "", groomFatherPhone: "", groomMotherPhone: "", bridePhone: "", brideFatherPhone: "", brideMotherPhone: "",
 groomFatherName: "",
 groomFatherDeceased: false,
@@ -376,6 +376,28 @@ export default function CreateInvitation() {
   const [bgmNotice, setBgmNotice] = useState("");
   const [heroOptions, setHeroOptions] = useState([]);
   const [completedCardImages, setCompletedCardImages] = useState(null);
+  const [programLoading,setProgramLoading] = useState(false);
+  const [programNotice,setProgramNotice] = useState("");
+  const [programDefaultSelection,setProgramDefaultSelection] = useState(null);
+  const programKind = invitation.eventKind;
+  const programTemplateKey = invitationProgramTemplateKey(invitation,true);
+  const programEnabled = invitation.program?.enabled === true;
+  const currentProgramSample = programDefaultSelection?.kind === programKind && programDefaultSelection?.templateKey === programTemplateKey
+    ? programDefaultSelection : null;
+  const defaultProgram = programKind === "wedding" ? invitationProgramDefault(programKind,null)
+    : currentProgramSample?.sample ? invitationProgramDefault(programKind,currentProgramSample.sample) : null;
+  useEffect(() => {
+    if (!programEnabled || programKind === "wedding" || currentProgramSample) return;
+    let active = true;
+    fetchProgramSample(programKind,programTemplateKey).then(sample => {
+      if (active) setProgramDefaultSelection({kind:programKind,templateKey:programTemplateKey,sample});
+    }).catch(error => {
+      if (active) setProgramDefaultSelection({kind:programKind,templateKey:programTemplateKey,error:error.message});
+    });
+    return () => { active = false; };
+  }, [programEnabled,programKind,programTemplateKey,currentProgramSample]);
+  const programRequest=useRef(0);
+  useEffect(()=>()=>{programRequest.current++;},[]);
   const [collectionThumbnailItems, setCollectionThumbnailItems] = useState([]);
   const [templateRender, setTemplateRender] = useState({ templateId: "", eventKind: "", status: "idle", config: null, assets: {} });
   const [templateRevision, setTemplateRevision] = useState(0);
@@ -552,7 +574,7 @@ export default function CreateInvitation() {
         try {
           const selected=JSON.parse(window.localStorage.getItem("dear-day-template-start")||"null");
           if (selected?.templateKey===query.get("template")&&selected.heroPresetId&&selected.templateId) {
-            setInvitation(current=>{const next={...current,eventKind:selected.eventKind||"wedding",heroPresetId:selected.heroPresetId,templateId:selected.templateId,completedTemplateKey:selected.templateKey};savedInvitationSnapshot.current=JSON.stringify(next);return next;});
+            setInvitation(current=>{const next={...current,eventKind:selected.eventKind||"wedding",heroPresetId:selected.heroPresetId,templateId:selected.templateId,completedTemplateKey:selected.templateKey,programDefaultTemplateKey:selected.templateKey};savedInvitationSnapshot.current=JSON.stringify(next);return next;});
             startedFromTemplate=true;
           }
         } catch {}
@@ -565,7 +587,7 @@ export default function CreateInvitation() {
     if (!slug && query.get("resume") === "draft") {
       try {
         const draft = JSON.parse(window.localStorage.getItem("dear-day-draft") || "null");
-        if (draft && typeof draft === "object") { const restored = { ...initialInvitation, ...draft, timelineMovingClipart: normalizeTimelineClipart(draft.timelineMovingClipart), program: normalizeProgram(draft.program), coupleIntro: normalizeCoupleIntro(draft.coupleIntro), loveStory: normalizeLoveStory(draft.loveStory) }; setInvitation(restored); savedInvitationSnapshot.current = JSON.stringify(restored); }
+        if (draft && typeof draft === "object") { const restored = { ...initialInvitation, ...draft, timelineMovingClipart: normalizeTimelineClipart(draft.timelineMovingClipart), ...restoreInvitationProgramState(draft), coupleIntro: normalizeCoupleIntro(draft.coupleIntro), loveStory: normalizeLoveStory(draft.loveStory) }; setInvitation(restored); savedInvitationSnapshot.current = JSON.stringify(restored); }
       } catch {
         setSaveNotice("기기에 저장된 작성 내용을 불러오지 못했어요.");
       }
@@ -604,11 +626,11 @@ export default function CreateInvitation() {
         return;
       }
       const query = new URLSearchParams(window.location.search);
-      let restoredInvitation = { ...initialInvitation, ...result.event.settings, timelineMovingClipart: normalizeTimelineClipart(result.event.settings?.timelineMovingClipart), eventKind: result.event.kind || result.event.settings?.eventKind || "wedding", templateId: result.event.template_id || result.event.settings?.templateId || "", heroPresetId: result.event.hero_preset_id || result.event.settings?.heroPresetId || "", program: normalizeProgram(result.event.settings?.program), coupleIntro: normalizeCoupleIntro(result.event.settings?.coupleIntro), loveStory: normalizeLoveStory(result.event.settings?.loveStory) };
+      let restoredInvitation = { ...initialInvitation, ...result.event.settings, timelineMovingClipart: normalizeTimelineClipart(result.event.settings?.timelineMovingClipart), eventKind: result.event.kind || result.event.settings?.eventKind || "wedding", templateId: result.event.template_id || result.event.settings?.templateId || "", heroPresetId: result.event.hero_preset_id || result.event.settings?.heroPresetId || "", ...restoreInvitationProgramState(result.event.settings), coupleIntro: normalizeCoupleIntro(result.event.settings?.coupleIntro), loveStory: normalizeLoveStory(result.event.settings?.loveStory) };
       if (query.get("resume") === "draft") {
         try {
           const draft = JSON.parse(window.localStorage.getItem("dear-day-draft") || "null");
-          if (draft && typeof draft === "object") restoredInvitation = { ...initialInvitation, ...draft, timelineMovingClipart: normalizeTimelineClipart(draft.timelineMovingClipart), program: normalizeProgram(draft.program), coupleIntro: normalizeCoupleIntro(draft.coupleIntro), loveStory: normalizeLoveStory(draft.loveStory) };
+          if (draft && typeof draft === "object") restoredInvitation = { ...initialInvitation, ...draft, timelineMovingClipart: normalizeTimelineClipart(draft.timelineMovingClipart), ...restoreInvitationProgramState(draft), coupleIntro: normalizeCoupleIntro(draft.coupleIntro), loveStory: normalizeLoveStory(draft.loveStory) };
         } catch {
           // Keep the server version when the device draft cannot be read.
         }
@@ -737,12 +759,15 @@ export default function CreateInvitation() {
       window.alert("발행된 초대장은 행사 유형을 변경할 수 없어요. 같은 행사 유형의 템플릿만 변경할 수 있습니다.");
       return;
     }
-    const selectionKeys = new Set(["eventKind", "templateId", "heroPresetId", "completedTemplateKey", "heroIntroOverrides", "heroTextOverrides", "heroLayerOverrides", "heroExtraTextLayers", "heroPhotoFocusX", "heroPhotoFocusY", "heroPhotoZoom"]);
+    const selectionKeys = new Set(["eventKind", "templateId", "heroPresetId", "completedTemplateKey", "programDefaultTemplateKey", "heroIntroOverrides", "heroTextOverrides", "heroLayerOverrides", "heroExtraTextLayers", "heroPhotoFocusX", "heroPhotoFocusY", "heroPhotoZoom"]);
     const hasEnteredData = Object.keys(initialInvitation).some((key) => {
       if (selectionKeys.has(key)) return false;
       return JSON.stringify(invitation[key] ?? initialInvitation[key]) !== JSON.stringify(initialInvitation[key]);
     });
     if (hasEnteredData && !window.confirm("행사 유형을 변경하시겠습니까?\n\n기존에 입력한 초대장 정보가 초기화됩니다.\n이 작업은 되돌릴 수 없습니다.")) return;
+    programRequest.current++;
+    setProgramLoading(false);
+    setProgramNotice("");
     ++templatePreviewRequest.current;
     setInvitation(current => ({ ...current, ...initialInvitation, eventKind: nextEventKind }));
     setTemplateRender({ templateId: "", eventKind: nextEventKind, status: "idle", config: null, assets: {} });
@@ -765,11 +790,42 @@ export default function CreateInvitation() {
     const value = event.currentTarget.value;
     if (latestInvitation.current[key] !== value) update(key, value);
   };
-  const updateProgram = value => setInvitation(current => {
-    const program = normalizeProgram(value);
-    return JSON.stringify(normalizeProgram(current.program)) === JSON.stringify(program)
-      ? current : { ...current, program };
-  });
+  async function fetchProgramSample(kind,templateKey) {
+    const response=await fetch("/api/templates/collection?"+new URLSearchParams({programKind:kind,templateKey}),{cache:"no-store"});
+    const result=await response.json().catch(()=>null);
+    if(!response.ok||!result||!Object.hasOwn(result,"program"))throw Error(result?.error||"기본 식순을 불러오지 못했어요.");
+    return selectInvitationProgramSample(result.program,null);
+  }
+  const updateProgram = value => setInvitation(current => editInvitationProgram(current,value));
+  const loadProgramDefaults = async () => {
+    if(programLoading)return;
+    const current=latestInvitation.current;
+    const kind=current.eventKind;
+    const templateKey=invitationProgramTemplateKey(current);
+    const request=++programRequest.current;
+    setProgramLoading(true);setProgramNotice("");
+    try{
+      const sample=kind==="wedding"?null:await fetchProgramSample(kind,templateKey);
+      if(request!==programRequest.current)return;
+      setProgramDefaultSelection({kind,templateKey,sample});
+      setInvitation(value=>applyInvitationProgramDefault(value,kind,templateKey,sample));
+    }catch(error){
+      if(request===programRequest.current)setProgramNotice(error.message||"기본 식순을 불러오지 못했어요. 다시 시도해 주세요.");
+    }finally{
+      if(request===programRequest.current)setProgramLoading(false);
+    }
+  };
+  const restoreProgramDefaults = () => {
+    if (!defaultProgram || !programEnabled) return;
+    setInvitation(value=>applyInvitationProgramDefault(value,programKind,programTemplateKey,defaultProgram,true));
+  };
+  const toggleUserProgram = enabled => {
+    if(programLoading)return;
+    const current=latestInvitation.current;
+    if(enabled && currentProgramSample?.error)setProgramDefaultSelection(null);
+    if(enabled&&!hasInitializedInvitationProgram(current))void loadProgramDefaults();
+    else updateProgram({...normalizeProgram(current.program),enabled});
+  };
   const uploadBgm = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -2054,7 +2110,26 @@ export default function CreateInvitation() {
           </div></div></details>
         </div>
         <div className="dd-share-settings" >
-          <div className="dd-share-card dd-program-share-card"><div className="dd-share-card-heading"><div><h2>📋 식순·일정 관리</h2><p>행사 순서와 시간을 입력해요.</p>{invitation.program?.enabled === true && <p style={{marginTop:6,fontSize:11,lineHeight:1.5,color:"#72849A",wordBreak:"keep-all"}}>일반적인 예식 순서가 기본으로 설정돼 있어요. 원하는 순서에 맞게 항목을 추가·삭제하거나 내용을 수정해 보세요.</p>}</div><label className="dd-share-switch"><input type="checkbox" checked={invitation.program?.enabled === true} onChange={event => updateProgram(toggleProgram(invitation.program, event.target.checked, invitation.eventKind))} aria-label="식순·일정 사용" /><span className="dd-share-switch-track" aria-hidden="true" /></label></div>{invitation.program?.enabled === true && <ProgramEditor value={invitation.program} eventKind={invitation.eventKind} onChange={updateProgram} />}</div>
+          <div className="dd-share-card dd-program-share-card">
+            <div className="dd-share-card-heading">
+              <div>
+                <h2>📋 식순·일정 관리</h2><p>행사 순서와 시간을 입력해요.</p>
+                {invitation.program?.enabled === true && <p style={{marginTop:6,fontSize:11,lineHeight:1.5,color:"#72849A",wordBreak:"keep-all"}}>
+                  {defaultProgram
+                    ?"기본 식순이 입력되어 있어요. 행사에 맞게 자유롭게 수정해 보세요."
+                    :currentProgramSample?.error?"기본 식순을 확인하지 못했어요."
+                    :currentProgramSample?"행사에 맞게 식순과 일정을 직접 추가해 주세요."
+                    :"기본 식순을 확인 중이에요."}
+                </p>}
+              </div>
+              <label className="dd-share-switch"><input type="checkbox" checked={invitation.program?.enabled === true} disabled={programLoading} onChange={event=>toggleUserProgram(event.target.checked)} aria-label="식순·일정 사용"/><span className="dd-share-switch-track" aria-hidden="true"/></label>
+            </div>
+            {programLoading&&<p role="status" style={{fontSize:12,color:"#72849A"}}>기본 식순을 불러오는 중이에요.</p>}
+            {programNotice&&<p role="alert" style={{fontSize:12,color:"#9b514d"}}>{programNotice}</p>}
+            {invitation.program?.enabled === true && <>
+              <fieldset disabled={programLoading} style={{border:0,padding:0,margin:0,minWidth:0}}><ProgramEditor key={programKind+":"+programTemplateKey} value={invitation.program} eventKind={invitation.eventKind} onChange={updateProgram} defaultProgram={defaultProgram} onRestore={restoreProgramDefaults}/></fieldset>
+            </>}
+          </div>
           {extendedInfoFields.some(([field]) => field.state !== "none") && <div className="dd-share-card dd-extended-info-card">
             <div className="dd-share-card-heading">
               <div><h2>📋 추가 정보 안내</h2><p>추가 안내 내용 및 관련 링크를 설정해요.</p>
