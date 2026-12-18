@@ -177,13 +177,13 @@ export default function AnalyticsPage() {
   const [filters,setFilters]=useState({kind:"",template:"",member:"",search:"",sort:"views"});
   const [applied,setApplied]=useState(filters),[page,setPage]=useState(1),[revision,setRevision]=useState(0);
   const [templateKind,setTemplateKind]=useState(""),[detail,setDetail]=useState(null);
-  const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+  const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[lastFetchedAt,setLastFetchedAt]=useState(null);
   useEffect(()=>{
     const controller=new AbortController();
     setLoading(true);setError("");
     const scope=scopes[tabs.indexOf(tab)];
     const params=new URLSearchParams({...dates,scope,...(scope==="invitations"?applied:scope==="templates"?{kind:templateKind}:{}),page:String(scope==="invitations"?page:1)});
-    adminRequest("/api/admin/analytics?"+params,{signal:controller.signal}).then(result=>{if(!controller.signal.aborted)setData(result);})
+    adminRequest("/api/admin/analytics?"+params,{signal:controller.signal}).then(result=>{if(!controller.signal.aborted){setData(result);setLastFetchedAt(new Date().toISOString());}})
       .catch(err=>{if(!controller.signal.aborted){setError(err.message);setData(null);}})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
@@ -205,7 +205,7 @@ export default function AnalyticsPage() {
   return <main className="dd-admin-theme-page dd-admin-analytics"><h1>관리자 통계</h1><AdminDesignNav current="analytics"/>
     <div className="stats-panel stats-controls"><div className="stats-periods">{periods.map(p=><button type="button" aria-pressed={period===p} key={p} onClick={()=>{setPeriod(p);setPage(1);if(p!=="직접 설정")setDates(range(p));}}>{p}</button>)}</div>
       <div className="stats-dates"><label>시작일 <input type="date" value={dates.from} max={dates.to} disabled={period!=="직접 설정"} onChange={e=>{setPage(1);setDates(old=>({...old,from:e.target.value}));}}/></label><label>종료일 <input type="date" value={dates.to} max={kstDay()} disabled={period!=="직접 설정"} onChange={e=>{setPage(1);setDates(old=>({...old,to:e.target.value}));}}/></label><button type="button" onClick={()=>setRevision(r=>r+1)}>새로고침</button></div>
-      <p className="stats-note">KST · 방문·공유 수집 {data?.startedAt?date(data.startedAt):"시작 전"} · 개별 통계 최근 90일</p>
+      <p className="stats-note">KST · 방문·공유 수집 시작: {data?.startedAt?date(data.startedAt):"시작 전"} · 최근 통계 조회: {lastFetchedAt?date(lastFetchedAt):"조회 전"} · 개별 통계 보존: 최근 90일</p>
     </div>
     <nav className="stats-tabs" aria-label="통계 항목">{tabs.map(t=><button type="button" key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     {loading?<p role="status">통계를 불러오는 중…</p>:error?<p role="alert">{error}</p>:data&&<>
