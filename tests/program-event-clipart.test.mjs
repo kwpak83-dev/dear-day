@@ -77,17 +77,18 @@ test("shared picker and both render styles load new WebPs at mobile and PC width
       import { flushSync } from "react-dom";
       import ProgramEditor from "./app/create/program-editor";
       import InvitationProgram from "./components/invitation/invitation-program";
-      function Fixture({kind, icons}) {
-        const [program,setProgram] = useState({enabled:true,title:"식순",displayMode:"number",style:"card",
-          items:icons.map((iconId,index) => ({id:String(index),title:"순서 "+index,time:"",iconId}))});
+      function Fixture({kind, icons, withDefault=true, enabled=true}) {
+        const initial = {enabled,title:"식순",displayMode:"number",style:"card",
+          items:icons.map((iconId,index) => ({id:String(index),title:"순서 "+index,time:"",iconId}))};
+        const [program,setProgram] = useState(initial);
         return <main className="create-page">
-          <ProgramEditor value={program} eventKind={kind} onChange={setProgram}/>
+          <ProgramEditor value={program} eventKind={kind} onChange={setProgram} defaultProgram={withDefault?initial:null} onRestore={()=>setProgram(initial)}/>
           <div id="card" hidden><InvitationProgram program={{...program,style:"card"}} eventKind={kind}/></div>
           <div id="editorial" hidden><InvitationProgram program={{...program,style:"editorial"}} eventKind={kind}/></div>
         </main>;
       }
       const root = createRoot(document.querySelector("#app"));
-      window.mount = ({kind, icons}) => flushSync(() => root.render(<Fixture key={kind} kind={kind} icons={icons}/>));
+      window.mount = props => flushSync(() => root.render(<Fixture key={JSON.stringify(props)} {...props}/>));
     ` },
   });
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -110,6 +111,22 @@ test("shared picker and both render styles load new WebPs at mobile and PC width
       const width = [320, 360, 390, 430, 1024, 1280][index];
       await page.setViewportSize({ width, height: 850 });
       await page.evaluate(props => window.mount(props), { kind, icons: representatives.map(icon => icon.id) });
+      const restore = page.getByRole("button", {name:"↶ 기본 식순 복원"});
+      const title = page.getByRole("textbox", {name:"제목", exact:true});
+      assert.equal(await restore.isDisabled(), true);
+      await title.fill("수정한 제목");
+      assert.equal(await restore.isEnabled(), true);
+      assert.equal(await restore.evaluate(el=>{const row=el.parentElement.getBoundingClientRect();const rect=el.getBoundingClientRect();return rect.right<=row.right&&rect.right<=innerWidth;}),true);
+      await restore.click();
+      const confirm = page.getByRole("dialog",{name:"기본 식순을 복원할까요?"});
+      await confirm.waitFor();
+      assert.equal(await confirm.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),true);
+      await confirm.getByRole("button",{name:"취소"}).click();
+      assert.equal(await title.inputValue(),"수정한 제목");
+      await restore.click();
+      await confirm.getByRole("button",{name:"복원하기"}).click();
+      assert.equal(await title.inputValue(),"식순");
+      assert.equal(await restore.isDisabled(),true);
       const picker = page.getByRole("dialog", { name: "클립아트 선택" });
       const open = () => page.getByRole("button", { name: "항목 1 클립아트 선택" }).click();
       await open();
@@ -136,6 +153,14 @@ test("shared picker and both render styles load new WebPs at mobile and PC width
       assert.equal(await page.locator("#card li").first().locator("img").count(), 0);
       await page.getByRole("button", { name: "항목 1 삭제" }).click();
       assert.equal(await page.locator("#card li").count(), 3);
+      assert.equal(await restore.isEnabled(),true);
+      await restore.click();
+      await confirm.getByRole("button",{name:"복원하기"}).click();
+      assert.equal(await page.locator("#card li").count(),4);
+      await page.evaluate(props=>window.mount(props),{kind,icons:[],withDefault:false});
+      assert.equal(await restore.count(),0);
+      await page.evaluate(props=>window.mount(props),{kind,icons:[],enabled:false});
+      assert.equal(await restore.count(),0);
     }
   } finally {
     await browser.close();
