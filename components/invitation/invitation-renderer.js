@@ -49,7 +49,7 @@ export default function InvitationRenderer({ invitation, eventKind, eventTypeCon
       const override=slotAdjustments[layer.id];
       if (!override || typeof override !== "object") return layer;
       const bounded=(value,min,max,fallback)=>Number.isFinite(Number(value))?Math.min(max,Math.max(min,Number(value))):fallback;
-      return {...layer,imageX:bounded(override.imageX,0,100,layer.imageX??50),imageY:bounded(override.imageY,0,100,layer.imageY??50),imageZoom:bounded(override.imageZoom,0.7,2,layer.imageZoom??1),imageFit:override.imageFit==="contain"?"contain":"cover"};
+      return {...layer,imageX:bounded(override.imageX,0,100,layer.imageX??50),imageY:bounded(override.imageY,0,100,layer.imageY??50),imageZoom:bounded(override.imageZoom ?? undefined,0.1,3,layer.imageZoom??1),imageFit:override.imageFit==="contain"?"contain":"cover"};
     })};
   }
   // Apply per-invitation choices after preset normalization, without mutating admin defaults.
