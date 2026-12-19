@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import TemplateScreenEffect from "./invitation/template-screen-effect";
 import HeroIntro from "./invitation/hero-intro";
+import HeroPhotoImage from "./invitation/hero-photo-image";
 import { HERO_FONT_STYLESHEET, getHeroFont } from "../lib/hero-fonts";
 import { sampleContentToInvitation } from "../lib/completed-template-sample";
 import { invitationFontStylesheets } from "../lib/invitation-local-fonts";
@@ -128,7 +129,7 @@ export default function LandingSpecialEffectsDemo(){
       <HeroIntro intro={intro}/>
      </div>
     </div>
-   </div> : <div className="dd-landing-effects-placeholder">{failed?"템플릿을 불러오지 못했어요.":"인트로 글꼴을 불러오는 중이에요."}</div> : tab==="cover" && heroConfig && heroRender ? <div className="dd-landing-effects-cover-live" key={coverReplay}><section className="classic-hero dd-template-hero-configured" style={{...heroRender.heroStyle,aspectRatio:(heroConfig.hero?.aspectRatio||"9:16").replace(":"," / "),width:"100%",height:"100%","--dd-hero-design-unit":"calc(100cqw / 390)"}}>{invitationFontStylesheets(heroConfig).map(href=><link key={href} rel="stylesheet" href={href}/>)}{(heroAssets.heroPhotoUrl||cover)&&<figure style={{...heroRender.heroMediaStyle,margin:0}}><img src={heroAssets.heroPhotoUrl||cover} alt="" loading="eager" style={{...heroRender.heroImageStyle,width:"100%",height:"100%",objectFit:"cover"}}/></figure>}<TemplateConfigHeroLayers config={coverHeroConfig} assets={heroAssets} presentation={coverPresentation}/></section></div> : (tab==="cover" ? cover : body) ? <><img className="dd-landing-effects-photo" src={tab==="cover"?cover:body} alt={tab==="cover"?"영화포스터4 초대장 표지":"영화포스터4 초대장 본문"} loading="lazy"/></> :
+   </div> : <div className="dd-landing-effects-placeholder">{failed?"템플릿을 불러오지 못했어요.":"인트로 글꼴을 불러오는 중이에요."}</div> : tab==="cover" && heroConfig && heroRender ? <div className="dd-landing-effects-cover-live" key={coverReplay}><section className="classic-hero dd-template-hero-configured" style={{...heroRender.heroStyle,aspectRatio:(heroConfig.hero?.aspectRatio||"9:16").replace(":"," / "),width:"100%",height:"100%","--dd-hero-design-unit":"calc(100cqw / 390)"}}>{invitationFontStylesheets(heroConfig).map(href=><link key={href} rel="stylesheet" href={href}/>)}{(heroAssets.heroPhotoUrl||cover)&&<figure style={{...heroRender.heroMediaStyle,margin:0}}><HeroPhotoImage src={heroAssets.heroPhotoUrl||cover} alt="" loading="eager" zoomOut={heroRender.heroImageZoomOut} style={{...heroRender.heroImageStyle,width:"100%",height:"100%",objectFit:"cover"}}/></figure>}<TemplateConfigHeroLayers config={coverHeroConfig} assets={heroAssets} presentation={coverPresentation}/></section></div> : (tab==="cover" ? cover : body) ? <><img className="dd-landing-effects-photo" src={tab==="cover"?cover:body} alt={tab==="cover"?"영화포스터4 초대장 표지":"영화포스터4 초대장 본문"} loading="lazy"/></> :
     <div className="dd-landing-effects-placeholder">{failed?"템플릿을 불러오지 못했어요.":"영화포스터4 미리보기를 준비하고 있어요."}</div>}
    {showEffect&&screenEffect&&<div className="dd-landing-effects-overlay"><TemplateScreenEffect config={{effects:{screenEffect:previewScreenEffect}}} assets={data?.templateAssets||{}}/></div>}
   </div>
