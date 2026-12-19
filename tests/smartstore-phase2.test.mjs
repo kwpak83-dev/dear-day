@@ -181,7 +181,7 @@ test("buyer-initiated refresh can grant to a different enrolled recipient withou
   }
 });
 test("admin API verifies session, superuser allowlist and is_admin before any order access", async () => {
-  const { GET } = await import("../app/api/admin/smartstore/route.js");
+  const { GET, POST } = await import("../app/api/admin/smartstore/route.js");
   const owner = randomUUID(), customer = randomUUID();
   const env = { NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",
     SUPABASE_SERVICE_ROLE_KEY:"fixture-service", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture-public",
@@ -191,6 +191,8 @@ test("admin API verifies session, superuser allowlist and is_admin before any or
   const originalFetch = globalThis.fetch;
   let admin = false;
   let reads = 0;
+  const writes = [];
+  let writeError = null;
   globalThis.fetch = async (input,options) => {
     const url = new URL(String(input));
     assert.equal(url.origin,env.NEXT_PUBLIC_SUPABASE_URL);
@@ -200,6 +202,10 @@ test("admin API verifies session, superuser allowlist and is_admin before any or
       return user ? Response.json({id:user,app_metadata:{},user_metadata:{}}) : Response.json({message:"invalid"},{status:401});
     }
     if (url.pathname === "/rest/v1/rpc/is_admin") return Response.json(admin);
+    if (url.pathname === "/rest/v1/smartstore_products" && ["POST","PATCH"].includes(options.method)) {
+      writes.push({method:options.method,body:JSON.parse(options.body),query:url.searchParams});
+      return writeError ? Response.json(writeError,{status:409}) : Response.json([{channel_id:"300"}]);
+    }
     if (url.pathname === "/rest/v1/smartstore_sync_state") {
       reads++;
       return Response.json({batch_enabled:false,batch_interval_minutes:360,last_batch_started_at:null});
@@ -223,6 +229,20 @@ test("admin API verifies session, superuser allowlist and is_admin before any or
     assert.deepEqual(body.products,[]);
     assert.equal(body.usage.calls,0);
     assert.equal(reads,4);
+    const product={channel_id:"300",origin_id:"400",seller_code:"FIXTURE",name:"Fixture",purchase_url:"https://smartstore.naver.com/mock/products/300",credits_per_unit:1,sale_price:1000,active:true};
+    const write=(kinds,mode="create")=>POST(new Request("http://fixture/api/admin/smartstore",{method:"POST",headers:{Authorization:"Bearer admin","Content-Type":"application/json"},body:JSON.stringify({action:"product",mode,product:{...product,event_kinds:kinds}})}));
+    for(const kinds of [[],["opening","opening"],["invalid"]])assert.equal((await write(kinds)).status,400);
+    assert.equal(writes.length,0);
+    assert.equal((await write(["first_birthday","birthday","milestone_birthday"])).status,200);
+    assert.deepEqual(writes.at(-1).body.event_kinds,["first_birthday","birthday","milestone_birthday"]);
+    assert.equal(writes.at(-1).body.event_kind,"first_birthday");
+    assert.equal((await write(["gathering","opening"],"edit")).status,200);
+    assert.equal(writes.at(-1).method,"PATCH");
+    assert.equal(writes.at(-1).query.get("channel_id"),"eq.300");
+    writeError={code:"23505",message:'duplicate key value violates unique constraint "smartstore_products_active_kind_gathering"'};
+    assert.match((await (await write(["gathering"])).json()).error,/다른 활성 상품/);
+    writeError={code:"23505",message:'duplicate key value violates unique constraint "smartstore_products_pkey"'};
+    assert.match((await (await write(["opening"])).json()).error,/이미 등록된/);
   } finally {
     globalThis.fetch=originalFetch;
     for(const [key,value] of Object.entries(old)) if(value===undefined) delete process.env[key]; else process.env[key]=value;
@@ -348,6 +368,31 @@ test("standalone PostgreSQL: one grant per order, races, rollback, RLS and previ
     await sql(`insert into auth.users(id) values ('${buyer}'),('${other}'),('${admin}');
       insert into smartstore_recipient_identities(user_id,recipient_key) values ('${buyer}','${key}'),('${other}','${otherKey}');
       insert into smartstore_products values ('300','400','FIXTURE','Fixture','wedding','https://smartstore.naver.com/mock/products/300',1,1000,true);`);
+    await sql(migration("202610060001_extend_primary_event_kinds.sql"));
+    await sql(migration("202612190001_smartstore_product_event_kinds.sql"));
+    assert.equal(await sql("select event_kind,event_kinds,active from smartstore_products where channel_id='300'"),'wedding|["wedding"]|t');
+    const insertMapped = (channel, kind, kinds, active=true) => `insert into smartstore_products(channel_id,origin_id,seller_code,name,event_kind,event_kinds,purchase_url,credits_per_unit,sale_price,active)
+      values ('${channel}','400','FIXTURE','Fixture','${kind}',array[${kinds.map(k=>"'"+k+"'").join(",")}]::text[],'https://smartstore.naver.com/mock/products/${channel}',1,1000,${active})`;
+    await sql(insertMapped("399","gathering",["gathering","opening","birthday"]));
+    assert.equal(await sql("select event_kind,event_kinds from smartstore_products where channel_id='399'"),'gathering|["gathering","opening","birthday"]');
+    await sql("update smartstore_products set sale_price=2000 where channel_id='399'");
+    assert.equal(await sql("select event_kinds from smartstore_products where channel_id='399'"),'["gathering","opening","birthday"]');
+    await sql("update smartstore_products set event_kind='first_birthday' where channel_id='399'");
+    assert.equal(await sql("select event_kind,event_kinds from smartstore_products where channel_id='399'"),'first_birthday|["first_birthday","opening","birthday"]');
+    await sql(`insert into smartstore_products(channel_id,origin_id,seller_code,name,event_kind,purchase_url,credits_per_unit,sale_price,active)
+      values ('399','400','FIXTURE','Legacy MAIN','first_birthday','https://smartstore.naver.com/mock/products/399',1,3000,true)
+      on conflict(channel_id) do update set event_kind=excluded.event_kind,sale_price=excluded.sale_price,name=excluded.name`);
+    assert.equal(await sql("select event_kind,event_kinds,sale_price from smartstore_products where channel_id='399'"),'first_birthday|["first_birthday","opening","birthday"]|3000');
+    await assert.rejects(sql(insertMapped("398","wedding",["wedding"])),/smartstore_products_active_kind_wedding/);
+    await assert.rejects(sql(insertMapped("398","opening",[])),/SMARTSTORE_PRODUCT_EVENT_KINDS_INVALID/);
+    await assert.rejects(sql(insertMapped("398","opening",["opening","opening"],false)),/SMARTSTORE_PRODUCT_EVENT_KINDS_INVALID/);
+    await assert.rejects(sql(insertMapped("399","opening",["opening"],false)),/smartstore_products_pkey/);
+    await sql(insertMapped("398","opening",["opening"],false));
+    await assert.rejects(sql("update smartstore_products set active=true where channel_id='398'"),/smartstore_products_active_kind_opening/);
+    const concurrent = await Promise.allSettled([session(insertMapped("396","gathering",["gathering"])),session(insertMapped("397","gathering",["gathering"]))]);
+    assert.equal(concurrent.filter(result=>result.status==="fulfilled").length,1);
+    assert.match(String(concurrent.find(result=>result.status==="rejected").reason),/smartstore_products_active_kind_gathering/);
+    await sql("delete from smartstore_products where channel_id in ('396','397','398','399')");
     const ordinaryLease = randomUUID(), priorityLease = randomUUID();
     const ticket = await sql(`select smartstore_open_purchase('${buyer}','300');`);
     assert.equal(await sql(`select smartstore_open_purchase('${buyer}','300');`),ticket);
@@ -1053,17 +1098,28 @@ test("administrator page: actual JSX with isolated product and order endpoints",
     await page.getByRole("button",{name:/Fixture 상품.*· 활성/}).click();
     assert.equal(await page.getByLabel("원상품번호").inputValue(),"400");
     assert.equal(await page.getByLabel("채널상품번호").inputValue(),"300");
-    await page.getByLabel("행사 유형").selectOption("gathering");
+    assert.equal(await page.getByRole("checkbox",{name:"결혼식",exact:true}).isChecked(),true);
+    await page.getByRole("checkbox",{name:"결혼식",exact:true}).uncheck();
+    assert.equal(await page.getByRole("button",{name:"연동 설정 저장"}).isDisabled(),true);
+    await page.getByRole("checkbox",{name:"모임·행사",exact:true}).check();
+    await page.getByRole("checkbox",{name:"개업·오픈",exact:true}).check();
+    await page.getByRole("checkbox",{name:"생일",exact:true}).check();
     await page.getByLabel("단위당 지급량").fill("2");
-    await page.getByRole("button",{name:"상품 저장"}).click();
-    await page.getByRole("status").filter({hasText:"상품 저장 완료"}).waitFor();
+    await page.getByRole("button",{name:"연동 설정 저장"}).click();
+    await page.getByRole("status").filter({hasText:"연동 설정 저장 완료"}).waitFor();
     const update=requests.find(r=>r.action==="product").product;
     assert.equal(update.event_kind,"gathering");
+    assert.deepEqual(update.event_kinds,["gathering","opening","birthday"]);
     assert.equal(update.credits_per_unit,2);
     assert.equal(update.purchase_url,product.purchase_url);
-    await page.getByRole("button",{name:"상품 추가"}).click();
+    await page.setViewportSize({width:390,height:740});
+    await page.getByRole("button",{name:/Fixture 상품.*· 활성/}).click();
+    for(const name of ["모임·행사","개업·오픈","생일"])assert.equal(await page.getByRole("checkbox",{name,exact:true}).isChecked(),true);
+    await page.getByRole("dialog",{name:"상품 연동 설정"}).getByRole("button",{name:/닫기/}).click();
+    await page.setViewportSize({width:1280,height:800});
+    await page.getByRole("button",{name:"+ 연동 상품 등록"}).click();
     assert.equal(await page.getByLabel("채널상품번호").inputValue(),"");
-    await page.getByRole("dialog",{name:"상품 설정"}).getByRole("button",{name:/닫기/}).click();
+    await page.getByRole("dialog",{name:"상품 연동 설정"}).getByRole("button",{name:/닫기/}).click();
     await page.getByLabel("주문번호 또는 상품주문번호").fill("800");
     await page.getByLabel("처리 상태").selectOption("pending");
     await page.getByRole("button",{name:"검색"}).click();

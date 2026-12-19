@@ -65,7 +65,7 @@ function fixture(t, access={user_id:member,signup_enabled:false}) {
       json(user):Response.json({message:"expired"},{status:401});
     if(path==="/auth/v1/admin/generate_link")return json({...user,action_link:"http://localhost/verified"});
     if(path.startsWith("/auth/v1/admin/users"))return json(user);
-    if(path==="/rest/v1/smartstore_products")return json([{channel_id:"300",event_kind:"wedding",purchase_url:product}]);
+    if(path==="/rest/v1/smartstore_products")return json(calls.products??[{channel_id:"300",event_kind:"wedding",purchase_url:product}]);
     if(path==="/rest/v1/rpc/smartstore_open_purchase_v3")return json(ticket);
     if(path==="/rest/v1/smartstore_purchase_intents" && calls.intent)return json([calls.intent]);
     if(path==="/rest/v1/rpc/smartstore_begin_priority_v2" && calls.intent)return json({status:"waiting"});
@@ -105,6 +105,26 @@ test("public checkout requires verified auth, records only the member's intent a
   assert.equal((await (await orders.GET(request("orders"))).json()).enabled,true);
   assert.deepEqual(calls.filter(c=>c.path.includes("/rpc/")).map(c=>c.path),["/rest/v1/rpc/smartstore_open_purchase_v3"]);
   assert.equal(calls.find(c=>c.path.endsWith("smartstore_orders")).query.get("user_id"),"eq."+member);
+});
+
+test("public checkout selects all six mapped kinds and preserves the wedding fallback",async t=>{
+  const calls=fixture(t);
+  const row=(channel_id,event_kinds)=>({channel_id,event_kind:event_kinds[0],event_kinds,purchase_url:"https://smartstore.naver.com/mock/products/"+channel_id});
+  calls.products=[row("300",["wedding"]),row("301",["gathering","opening"]),row("302",["first_birthday","birthday","milestone_birthday"])];
+  for(const [kind,channel] of [["wedding","300"],["gathering","301"],["opening","301"],["first_birthday","302"],["birthday","302"],["milestone_birthday","302"],["unknown","300"],["","300"]]){
+    const result=await purchase.POST(request("purchase?kind="+kind));
+    assert.equal(result.status,200);
+    assert.ok((await result.json()).url.endsWith("/"+channel));
+    assert.equal(calls.at(-1).body.p_channel,channel);
+  }
+  assert.equal(calls.filter(c=>c.path==="/rest/v1/smartstore_products").length,8);
+  assert.ok(calls.filter(c=>c.path==="/rest/v1/smartstore_products").every(c=>c.query.get("active")==="eq.true"));
+  calls.products=[row("301",["gathering","opening"])];
+  assert.ok((await (await purchase.GET(request("purchase?kind=birthday"))).json()).url.endsWith("/301"));
+  calls.products=[row("301",["gathering","opening"]),row("302",["birthday"])];
+  assert.equal((await purchase.GET(request("purchase?kind=wedding"))).status,404);
+  calls.products=[];
+  assert.equal((await purchase.GET(request("purchase?kind=wedding"))).status,404);
 });
 
 test("DEV resumes one late purchase follow-up and uses a server-selected RPC",async t=>{

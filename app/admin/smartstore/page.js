@@ -2,17 +2,17 @@
 import { useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "../../../lib/supabase/browser";
 import AdminDesignNav from "../admin-design-nav";
+import { SMARTSTORE_EVENT_KINDS, productEventKinds } from "../../../lib/smartstore/product-mapping.js";
 
 const blank = { channel_id: "", origin_id: "", seller_code: "", name: "", purchase_url: "",
-  event_kind: "wedding", credits_per_unit: 1, sale_price: 0, active: false };
+  event_kinds: [], credits_per_unit: 1, sale_price: 0, active: false };
 const labels = { name: "상품명", channel_id: "채널상품번호", origin_id: "원상품번호", seller_code: "판매자 상품코드",
   purchase_url: "구매 URL", credits_per_unit: "단위당 지급량", sale_price: "판매가격" };
-const kinds = [["wedding","결혼식"],["gathering","모임·행사"],["opening","개업·오픈"],["first_birthday","돌잔치"],
-  ["birthday","생일"],["milestone_birthday","환갑·칠순·팔순"]];
+const kinds = SMARTSTORE_EVENT_KINDS;
 const matches = { candidate: "수신자 후보 확인", unmatched: "미귀속", ambiguous: "복수 후보", missing_recipient: "수신자 확인 필요" };
 const review = { recipient_changed: "수신자 변경", identity_mismatch: "회원정보 불일치", stale_or_changed_profile: "오래되거나 변경된 프로필",
   shared_or_reassigned_phone: "공유 또는 재할당 가능 번호", inactive_member: "비활성 회원" };
-const statusLabel = { saved: "상품 저장 완료", batch_saved: "정기 조회 설정 저장 완료", synced: "최신 주문까지 동기화 완료", partial: "일부 구간 동기화 완료 — 추가 동기화가 필요합니다.",
+const statusLabel = { saved: "연동 설정 저장 완료", batch_saved: "정기 조회 설정 저장 완료", synced: "최신 주문까지 동기화 완료", partial: "일부 구간 동기화 완료 — 추가 동기화가 필요합니다.",
   capacity: "API 호출 예산 부족으로 동기화가 중단되었습니다.", sync_failed: "조회 중 오류가 발생했습니다. 완료된 구간은 유지됩니다.", cached: "최근 조회 결과를 표시합니다.",
   granted: "지급 완료", already_granted: "이미 지급된 주문입니다.", held: "지급 보류", disabled: "동기화가 꺼져 있습니다.",
   no_products: "활성 상품이 없습니다.",
@@ -54,6 +54,7 @@ function refundStage(o) {
 
 export default function SmartstoreAdminPage() {
   const [productOpen,setProductOpen]=useState(false);
+  const [productMode,setProductMode]=useState("create");
   const [detail,setDetail]=useState(null);
   const [list, setList] = useState(null);
   const [product, setProduct] = useState(blank);
@@ -103,23 +104,27 @@ export default function SmartstoreAdminPage() {
     </div>}
     {list && <><div className="ss-stats">{[["조회된 주문",list.orders.length],["지급 완료",list.orders.filter(o=>o.granted_at).length],["관리자 확인",list.orders.filter(o=>o.refund_review_reason||o.auto_review_reason).length],["환불 회수",list.orders.filter(o=>o.refunded_at).length]].map(([label,n])=><div key={label}><small>{label}</small><strong>{n}건</strong></div>)}</div>
       <section aria-label="상품 관리">
-        <h2>이용권 판매 상품</h2>
+        <h2>스마트스토어 연동 상품</h2>
+        <p>스마트스토어에 등록된 판매 상품을 디어데이 이용권 자동 지급과 연동합니다.</p>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-          {list.products.map(item => <button key={item.channel_id} type="button" className="ss-product" onClick={() => {setProduct(item);setProductOpen(true);}}><b>{item.name}</b><small>{item.sale_price?.toLocaleString("ko-KR")}원 · 이용권 {item.credits_per_unit}개 · {item.active?"활성":"비활성"}</small><small>채널상품번호 {item.channel_id} · 수정</small></button>)}
-          <button type="button" className="ss-primary" onClick={() => {setProduct(blank);setProductOpen(true);}}>+ 상품 추가</button>
+          {list.products.map(item => <button key={item.channel_id} type="button" className="ss-product" onClick={() => {setMessage("");setProductMode("edit");setProduct({...item,event_kinds:productEventKinds(item)});setProductOpen(true);}}><b>{item.name}</b><small>{item.sale_price?.toLocaleString("ko-KR")}원 · 이용권 {item.credits_per_unit}개 · {item.active?"활성":"비활성"}</small><small>{productEventKinds(item).map(kind=>kinds.find(([key])=>key===kind)?.[1]||kind).join(" · ")}</small><small>채널상품번호 {item.channel_id} · 수정</small></button>)}
+          <button type="button" className="ss-primary" onClick={() => {setMessage("");setProductMode("create");setProduct(blank);setProductOpen(true);}}>+ 연동 상품 등록</button>
         </div>
-        {productOpen&&<div className="ss-overlay"><div className="ss-modal" role="dialog" aria-modal="true" aria-label="상품 설정"><div className="ss-heading"><h2>상품 설정</h2><button disabled={busy} onClick={()=>setProductOpen(false)}>닫기 ×</button></div><form onSubmit={event => { event.preventDefault(); void run({action:"product",product}); }}
+        {productOpen&&<div className="ss-overlay"><div className="ss-modal" role="dialog" aria-modal="true" aria-label="상품 연동 설정"><div className="ss-heading"><h2>상품 연동 설정</h2><button disabled={busy} onClick={()=>setProductOpen(false)}>닫기 ×</button></div><form onSubmit={event => { event.preventDefault(); if(!product.event_kinds.length){setMessage("행사 유형을 1개 이상 선택해 주세요.");return;} void run({action:"product",mode:productMode,product:{...product,event_kind:product.event_kinds[0]}}); }}
           style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12,marginBlock:16}}>
           {Object.entries(labels).map(([key,label]) => {
             const number = key === "credits_per_unit" || key === "sale_price";
-            return <label key={key}>{label}<br/><input required type={number ? "number" : key === "purchase_url" ? "url" : "text"}
+            return <label key={key}>{label}<br/><input required readOnly={key==="channel_id"&&productMode==="edit"} type={number ? "number" : key === "purchase_url" ? "url" : "text"}
               value={product[key]} onChange={event => setProduct({...product,[key]:number ? Number(event.target.value) : event.target.value})}/></label>;
           })}
-          <label>행사 유형<br/><select value={product.event_kind} onChange={event => setProduct({...product,event_kind:event.target.value})}>
-            {kinds.map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
+          <fieldset className="ss-product-kinds" style={{gridColumn:"1 / -1",minWidth:0,border:"1px solid #cbd5e1",borderRadius:8,padding:12,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:10}}><legend>행사 유형 (1개 이상)</legend>
+            {kinds.map(([key,label]) => <label key={key} style={{display:"flex",alignItems:"center",gap:6}}><input type="checkbox" checked={product.event_kinds.includes(key)} onChange={event => {
+              setProduct(current=>({...current,event_kinds:event.target.checked?[...current.event_kinds,key]:current.event_kinds.filter(kind=>kind!==key)}));
+            }}/>{label}</label>)}
+          </fieldset>
           <label><input type="checkbox" checked={product.active} onChange={event => setProduct({...product,active:event.target.checked})}/> 활성</label>
-          <button className="ss-primary" disabled={busy}>상품 저장</button>
+          <button className="ss-primary" disabled={busy||!product.event_kinds.length}>연동 설정 저장</button>
+          {message&&<p role="alert" style={{gridColumn:"1 / -1",margin:0}}>{message}</p>}
         </form></div></div>}
       </section>
       <section aria-label="API 사용량 및 동기화"><h2>API 사용량 및 동기화</h2>

@@ -3,10 +3,10 @@ import { grantApprovedOrder, refreshOrder, syncOrders, testUser } from "../../..
 import { dispatchEnabled, fulfillNoDelivery } from "../../../../lib/smartstore/dispatch.js";
 import { manageRefund } from "../../../../lib/smartstore/refunds.js";
 import { productUrl } from "../../../../lib/smartstore/product-url.js";
+import { validProductEventKinds } from "../../../../lib/smartstore/product-mapping.js";
 
 const id = /^\d{1,24}$/;
 const fields = "product_order_id,order_id,snapshot,order_status,claim_seen,claim_type,claim_status,payable,paid_at,confirmed_at,match_status,candidate_user_id,user_id,approved_user_id,verified_by,verified_at,grant_id,granted_at,grant_method,auto_review_reason,updated_at,refunded_at,refund_review_reason,dispatch_status,dispatch_error,dispatch_checked_at,dispatch_lease_until,grant:credit_grants(quantity,remaining,refund_lock_id,credit_ledger(action,amount))";
-const kinds = new Set(["wedding", "gathering", "opening", "first_birthday", "birthday", "milestone_birthday"]);
 export const maxDuration = 120;
 
 export async function GET(request) {
@@ -55,20 +55,31 @@ export async function POST(request) {
     }
     if (body?.action === "product") {
       const p = body.product;
+      const eventKinds = p?.event_kinds === undefined ? [p?.event_kind] : p.event_kinds;
+      if (!validProductEventKinds(eventKinds)) return json({ error: "행사 유형을 중복 없이 1개 이상 선택해 주세요." }, 400);
       if (!p || !id.test(p.channel_id || "") || !id.test(p.origin_id || "") ||
           !/^[A-Za-z0-9_-]{1,100}$/.test(p.seller_code || "") || typeof p.name !== "string" ||
-          !p.name.trim() || p.name.length > 200 || !kinds.has(p.event_kind) || !productUrl(p.purchase_url) ||
+          !p.name.trim() || p.name.length > 200 || !productUrl(p.purchase_url) ||
           new URL(p.purchase_url).pathname.split("/").filter(Boolean).at(-1) !== p.channel_id ||
           !Number.isSafeInteger(p.credits_per_unit) || p.credits_per_unit < 1 || p.credits_per_unit > 1000 ||
           !Number.isSafeInteger(p.sale_price) || p.sale_price < 0 || p.sale_price > 999999990) {
         return json({ error: "상품 등록 값을 확인해 주세요." }, 400);
       }
-      const { error } = await auth.db.from("smartstore_products").upsert({
+      const row = {
         channel_id: p.channel_id, origin_id: p.origin_id, seller_code: p.seller_code, name: p.name.trim(),
-        event_kind: p.event_kind, purchase_url: productUrl(p.purchase_url), credits_per_unit: p.credits_per_unit,
+        event_kind: eventKinds[0], ...(p.event_kinds === undefined ? {} : { event_kinds: eventKinds }),
+        purchase_url: productUrl(p.purchase_url), credits_per_unit: p.credits_per_unit,
         sale_price: p.sale_price, active: p.active === true, updated_at: new Date().toISOString(),
-      });
+      };
+      const table = auth.db.from("smartstore_products");
+      const { data: written, error } = body.mode === "create" ? await table.insert(row)
+        : body.mode === "edit" ? await table.update(row).eq("channel_id", p.channel_id).select("channel_id").maybeSingle()
+        : await table.upsert(row);
+      if (error?.code === "23505") return json({ error: error.message?.includes("smartstore_products_active_kind_")
+        ? "이미 다른 활성 상품에 연결된 행사 유형이 있습니다. 해당 상품의 연동 설정을 먼저 변경해 주세요."
+        : "이미 등록된 스마트스토어 상품입니다. 기존 상품의 연동 설정을 수정해 주세요." }, 409);
       if (error) throw Error("SMARTSTORE_PRODUCT_WRITE");
+      if (body.mode === "edit" && !written) return json({ error: "수정할 연동 상품을 찾지 못했어요." }, 404);
       return json({ status: "saved" });
     }
     if (body?.action === "dispatch_retry") {
