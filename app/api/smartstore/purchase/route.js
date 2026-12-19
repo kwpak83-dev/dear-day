@@ -1,6 +1,7 @@
 import { smartstoreAllowed, publicSmartstore } from "../../../../lib/smartstore/audience";
 import { createClient } from "@supabase/supabase-js";
 import { productUrl } from "../../../../lib/smartstore/product-url";
+import { selectPurchaseProduct } from "../../../../lib/smartstore/product-mapping.js";
 
 function response(status, body = {}) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -36,12 +37,11 @@ async function purchase(request, record) {
     return response(409, { code: "RECIPIENT_LOGIN_REQUIRED" });
   }
   if (!catalog) return response(200, { url, syncEnabled: false });
-  const products = await db.from("smartstore_products").select("channel_id,event_kind,purchase_url")
+  const products = await db.from("smartstore_products").select("*")
     .eq("active", true).order("channel_id");
   if (products.error) return response(503);
   const kind = new URL(request.url).searchParams.get("kind");
-  const selection = products.data.find(p => p.event_kind === kind) ||
-    (products.data.length === 1 ? products.data[0] : products.data.find(p => p.event_kind === "wedding"));
+  const selection = selectPurchaseProduct(products.data, kind);
   url = productUrl(selection?.purchase_url);
   if (record && url) {
     const intent = await db.rpc("smartstore_open_purchase_v3", { p_user: data.user.id, p_channel: selection.channel_id });
