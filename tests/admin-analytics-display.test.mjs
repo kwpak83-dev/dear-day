@@ -31,6 +31,21 @@ test("analytics display calculations use period boundaries, actual credit source
   assert.equal(url.searchParams.get("utm_campaign"),"winter launch");
 });
 
+test("conversion panels use distinct keys and still remount when channels change",async()=>{
+  const source=await readFile(new URL("../app/admin/analytics/page.js",import.meta.url),"utf8");
+  const keyFor=(component,channels)=>{
+    const match=source.match(new RegExp("<"+component+" key=\\{(`[^`]+`)\\}"));
+    assert.ok(match,component+" has a channel-dependent key");
+    return new Function("data","return "+match[1])({channels});
+  };
+  const changed=DEFAULT_CHANNELS.map((channel,index)=>index===0?{...channel,url:channel.url+"/changed"}:channel);
+  assert.notEqual(keyFor("TrackingLink",DEFAULT_CHANNELS),keyFor("ChannelSettings",DEFAULT_CHANNELS));
+  for(const component of ["TrackingLink","ChannelSettings"]){
+    assert.equal(keyFor(component,DEFAULT_CHANNELS),keyFor(component,structuredClone(DEFAULT_CHANNELS)));
+    assert.notEqual(keyFor(component,DEFAULT_CHANNELS),keyFor(component,changed));
+  }
+});
+
 test("analytics UI distinguishes uncollected visits, exercises six tabs and keeps the invitation list after detail close", {
   skip:!process.env.TEST_CHROMIUM_PATH||!process.env.TEST_ESBUILD_DIR,timeout:60000,
 },async()=>{
@@ -53,6 +68,8 @@ test("analytics UI distinguishes uncollected visits, exercises six tabs and keep
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900}});
     page.setDefaultTimeout(6000);
+    const duplicateKeyWarnings=[];
+    page.on("console",message=>{if(/two children with the same key|duplicate key/i.test(message.text()))duplicateKeyWarnings.push(message.text());});
     await page.addInitScript(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copiedLink=text;}}}));
     await page.route("**/*",route=>{
       const url=new URL(route.request().url());
@@ -82,6 +99,7 @@ test("analytics UI distinguishes uncollected visits, exercises six tabs and keep
     await page.getByLabel("유입 채널",{exact:true}).selectOption("naver-ad");
     await page.getByRole("button",{name:"링크 복사",exact:true}).click();
     assert.match(await page.evaluate(()=>window.copiedLink),/utm_source=naver_ad/);
+    assert.deepEqual(duplicateKeyWarnings,[]);
     await page.getByRole("button",{name:"판매·매출",exact:true}).click();
     await page.getByText("리뷰 이벤트",{exact:true}).waitFor();
     await page.getByRole("button",{name:"템플릿",exact:true}).click();
