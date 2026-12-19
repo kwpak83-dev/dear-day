@@ -1,6 +1,7 @@
 import { heroDecorImageSource } from "../../lib/hero-decor-overrides.mjs";
 import { readHeroDirectText, resolveHeroText } from "../../lib/hero-text-binding";
 import HeroIntro from "./hero-intro";
+import HeroPhotoImage from "./hero-photo-image";
 import HeroFontGate from "./hero-font-gate";
 import { backgroundPatternStyle } from "../../lib/background-patterns";
 import { paperTextureImage, paperTextureOpacity, paperTextureSize } from "../../lib/paper-texture";
@@ -25,6 +26,7 @@ export function getTemplateConfigRenderProps(config, assets = {}) {
   const heroStyle = {};
   const heroMediaStyle = {};
   const heroImageStyle = {};
+  let heroImageZoomOut = null;
   const heroCopyStyle = {};
   const background = config?.background;
   const hero = config?.hero;
@@ -190,12 +192,14 @@ export function getTemplateConfigRenderProps(config, assets = {}) {
     // object-position pans even when the image exactly fits one axis.
     // Do not switch to a translate/scale coordinate system on first edit.
     const hasPanBase = Number.isFinite(frame.panBaseX) && Number.isFinite(frame.panBaseY);
+    heroImageZoomOut = {zoom:frame.imageZoom ?? 1,positionX:frame.imageX ?? 50,positionY:frame.imageY ?? 50,originX:frame.imageX ?? 50,originY:frame.imageY ?? 50};
     if (frame.autoPan === true && hasPanBase) {
       const ratio = String(hero?.aspectRatio || "4:5").split(":").map(Number);
       const heroHeight = 390 * (ratio[1] > 0 && ratio[0] > 0 ? ratio[1] / ratio[0] : 1.25);
       const panX = ((Number(frame.panBaseX) - Number(frame.imageX ?? 50)) / 100) * (390 * width / 100);
       const panY = ((Number(frame.panBaseY) - Number(frame.imageY ?? 50)) / 100) * (heroHeight * height / 100);
       heroImageStyle.objectPosition = `calc(${frame.panBaseX}% + ${panX}px) calc(${frame.panBaseY}% + ${panY}px)`;
+      heroImageZoomOut = {...heroImageZoomOut,positionX:frame.panBaseX,positionY:frame.panBaseY,offsetX:panX,offsetY:panY};
     } else {
       heroImageStyle.objectPosition = `${frame.imageX ?? 50}% ${frame.imageY ?? 50}%`;
     }
@@ -349,7 +353,7 @@ export function getTemplateConfigRenderProps(config, assets = {}) {
   }
   const safeAreaClass = safeArea?.sections ? ` dd-template-section-safe-area${["invitation","date","place","gallery","account","coupleIntro","loveStory","parentsIntro","growthTimeline"].filter(key=>safeArea.sections[key]?.enabled).map(key=>` dd-safe-enabled-${key}`).join("")}${safeArea.sections.place?.enabled && safeArea.sections.place?.transport?.enabled ? " dd-safe-transport" : ""}` : safeArea ? " dd-template-safe-area" : "";
   const configured = Boolean(background || hero || typography || colors);
-  return { configured, heroConfigured: Boolean(hero), typographyConfigured: Boolean(typography), colorsConfigured: Boolean(colors), buttonStyleConfigured: Boolean(buttonStyle), backgroundConfigured: Boolean(background), centerPanelConfigured: background?.centerPanel?.enabled === true, decorationsConfigured, sectionClasses, safeAreaClass, rootStyle, heroStyle, heroMediaStyle, heroImageStyle, heroCopyStyle, showCoverPhoto, illustrationMode: hero?.mode === "illustration", heroBackgroundConfigured: Boolean(heroBackgroundUrl) };
+  return { configured, heroConfigured: Boolean(hero), typographyConfigured: Boolean(typography), colorsConfigured: Boolean(colors), buttonStyleConfigured: Boolean(buttonStyle), backgroundConfigured: Boolean(background), centerPanelConfigured: background?.centerPanel?.enabled === true, decorationsConfigured, sectionClasses, safeAreaClass, rootStyle, heroStyle, heroMediaStyle, heroImageStyle, heroImageZoomOut, heroCopyStyle, showCoverPhoto, illustrationMode: hero?.mode === "illustration", heroBackgroundConfigured: Boolean(heroBackgroundUrl) };
 }
 
 export function TemplateConfigHeroPanelCopy({ config, presentation = {} }) {
@@ -411,7 +415,7 @@ export function TemplateConfigHeroLayers({ config, assets = {}, presentation = {
     {overlay && <span className="dd-template-hero-overlay" style={{ background: overlay }} aria-hidden="true" />}
     {config?.hero?.mode === "frame" && (!config?.hero?.photoFrame || config.hero.photoFrame.shape === "default") && frameUrl && <img className="dd-template-hero-frame" src={frameUrl} fetchPriority="high" loading="eager" alt="" aria-hidden="true" />}
     {Array.isArray(config?.hero?.photoLayers) && config.hero.photoLayers.some(layer => assets[`photo-slot:${layer.id}`]) && <div className={`dd-template-hero-photo-layers${config?.hero?.heroCenterPanel?.enabled === true ? "" : " dd-photo-slots-no-center-panel"}`} style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:3}}>
-      {config.hero.photoLayers.filter(layer => assets[`photo-slot:${layer.id}`]).map(layer => <div key={layer.id} style={{position:"absolute",left:`${layer.x}%`,top:`${layer.y}%`,width:`${layer.width}%`,height:`${layer.height}%`,transform:`translate(-50%, -50%) rotate(${layer.rotation||0}deg)`,borderRadius:`${layer.radius||0}px`,border:`${layer.borderWidth||0}px solid ${layer.borderColor||"#FFFFFF"}`,boxShadow:layer.shadow?`0 5px ${layer.shadowBlur||0}px rgba(0,0,0,.3)`:"none",overflow:"hidden",boxSizing:"border-box",filter:layer.userSaturationOverride === undefined && layer.userGrayscaleOverride === undefined ? `grayscale(${Math.min(100,Math.max(0,Number(layer.grayscale)||0))}%)` : "none"}}><img src={assets[`photo-slot:${layer.id}`]} alt="" loading="eager" decoding="async" style={{width:"100%",height:"100%",objectFit:layer.imageFit==="contain"?"contain":"cover",objectPosition:`${layer.imageX??50}% ${layer.imageY??50}%`,transform:`scale(${layer.imageZoom??1})`,transformOrigin:`${100-(layer.imageX??50)}% ${100-(layer.imageY??50)}%`,filter:layer.userSaturationOverride !== undefined ? `saturate(${layer.userSaturationOverride}%)` : layer.userGrayscaleOverride === undefined ? "none" : `grayscale(${layer.userGrayscaleOverride}%)`,display:"block"}}/></div>)}
+      {config.hero.photoLayers.filter(layer => assets[`photo-slot:${layer.id}`]).map(layer => <div key={layer.id} style={{position:"absolute",left:`${layer.x}%`,top:`${layer.y}%`,width:`${layer.width}%`,height:`${layer.height}%`,transform:`translate(-50%, -50%) rotate(${layer.rotation||0}deg)`,borderRadius:`${layer.radius||0}px`,border:`${layer.borderWidth||0}px solid ${layer.borderColor||"#FFFFFF"}`,boxShadow:layer.shadow?`0 5px ${layer.shadowBlur||0}px rgba(0,0,0,.3)`:"none",overflow:"hidden",boxSizing:"border-box",filter:layer.userSaturationOverride === undefined && layer.userGrayscaleOverride === undefined ? `grayscale(${Math.min(100,Math.max(0,Number(layer.grayscale)||0))}%)` : "none"}}><HeroPhotoImage src={assets[`photo-slot:${layer.id}`]} alt="" loading="eager" decoding="async" zoomOut={{zoom:layer.imageZoom??1,positionX:layer.imageX??50,positionY:layer.imageY??50,originX:100-(layer.imageX??50),originY:100-(layer.imageY??50)}} style={{width:"100%",height:"100%",objectFit:layer.imageFit==="contain"?"contain":"cover",objectPosition:`${layer.imageX??50}% ${layer.imageY??50}%`,transform:`scale(${layer.imageZoom??1})`,transformOrigin:`${100-(layer.imageX??50)}% ${100-(layer.imageY??50)}%`,filter:layer.userSaturationOverride !== undefined ? `saturate(${layer.userSaturationOverride}%)` : layer.userGrayscaleOverride === undefined ? "none" : `grayscale(${layer.userGrayscaleOverride}%)`,display:"block"}}/></div>)}
     </div>}
     {Array.isArray(config?.hero?.decorLayers) && config.hero.decorLayers.some((layer) => layer.visible !== false && heroDecorImageSource(layer, assets)) && <div className="dd-template-hero-decor-layers" aria-hidden="true" style={{position:"absolute",inset:0,pointerEvents:"none",zIndex:4}}>
       {config.hero.decorLayers.filter((layer) => layer.visible !== false && heroDecorImageSource(layer, assets)).map((layer) => <picture key={layer.id} style={{position:"absolute",left:`${Math.min(100,Math.max(0,Number(layer.x??50)))}%`,top:`${Math.min(100,Math.max(0,Number(layer.y??50)))}%`,width:`${Math.min(100,Math.max(1,Number(layer.width??25)))}%`,transform:`translate(-50%, -50%) rotate(${layer.rotation??0}deg) scale(${(layer.scaleX??100)/100}, ${(layer.scaleY??100)/100})`,opacity:layer.opacity??1,zIndex:layer.zIndex??10}}>{!layer.customUrl && assets[`${layer.assetId}:mobile`] && <source media="(max-width: 767px)" srcSet={assets[`${layer.assetId}:mobile`]}/>}<img src={heroDecorImageSource(layer, assets)} alt="" fetchPriority="high" loading="eager" decoding="async" style={{

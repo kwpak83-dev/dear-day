@@ -4,6 +4,7 @@ import CountdownTimer from "../countdown-timer";
 import { invitationFontStylesheets } from "../../../lib/invitation-local-fonts";
 import { getHeroFont } from "../../../lib/hero-fonts";
 import HeroFontGate from "../hero-font-gate";
+import HeroPhotoImage from "../hero-photo-image";
 import TemplateConfigEffects from "../template-config-effects";
 import { getTemplateConfigRenderProps, TemplateConfigDecorations, TemplateConfigHeroIntro, TemplateConfigHeroPanelCopy, TemplateConfigHeroLayers } from "../template-config-render";
 
@@ -83,7 +84,7 @@ export default function ClassicTemplate({ presentation, eventKind, templateConfi
       {invitationFontStylesheets(templateConfig).map((href, index) => <link key={href} rel="stylesheet" href={href} fetchPriority={index === 0 && templateConfig?.hero?.intro?.enabled && templateConfig.hero.intro.text?.trim() ? "high" : undefined} />)}
     <TemplateConfigHeroIntro config={templateConfig} />
       <TemplateConfigHeroPanelCopy config={templateConfig} presentation={presentation} />
-      {hasHeroVisual && <figure style={renderConfig.heroMediaStyle}>{showCoverPhoto && <img fetchPriority="high" loading="eager" decoding="async" style={renderConfig.heroImageStyle} src={coverPhotoUrl} alt={title ? `${title} 대표사진` : "등록한 대표사진"} />}</figure>}
+      {hasHeroVisual && <figure style={renderConfig.heroMediaStyle}>{showCoverPhoto && <HeroPhotoImage fetchPriority="high" loading="eager" decoding="async" style={renderConfig.heroImageStyle} zoomOut={renderConfig.heroImageZoomOut} src={coverPhotoUrl} alt={title ? `${title} 대표사진` : "등록한 대표사진"} />}</figure>}
       <TemplateConfigHeroLayers config={templateConfig} assets={templateAssets} presentation={presentation} />
       <TemplateConfigDecorations config={templateConfig} assets={templateAssets} slot="hero" />
       <HeroFontGate className="classic-hero-copy" style={renderConfig.heroCopyStyle} fonts={[templateConfig?.hero?.nameFontFamily && getHeroFont(templateConfig.hero.nameFontFamily).family, templateConfig?.typography?.heroTitle?.fontFamily && getHeroFont(templateConfig.typography.heroTitle.fontFamily).family, templateConfig?.typography?.body?.fontFamily && getHeroFont(templateConfig.typography.body.fontFamily).family].filter(Boolean)}>
