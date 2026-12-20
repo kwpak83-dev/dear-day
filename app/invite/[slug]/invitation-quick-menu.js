@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { getProgramPresentation } from "../../../lib/invitation-program";
 import InvitationProgram from "../../../components/invitation/invitation-program";
 import "./invitation-stationery-sheets.css";
+import { useEditorPopupState } from "../../../lib/editor-popup-history";
 const formPromises = {};
 function loadForm(kind) {
   if (!formPromises[kind]) {
@@ -75,7 +76,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
   const [showHint, setShowHint] = useState(false);
   const hintShownRef = useRef(false);
   const hintDismissedRef = useRef(false);
-  const [sheet, setSheet] = useState(null);
+  const [sheet, setSheet, managedHistory] = useEditorPopupState(null, "invitation-sheet");
   const [desktopLivePortal, setDesktopLivePortal] = useState(null);
   const [landingMenuPortal, setLandingMenuPortal] = useState(null);
   const [desktopLiveStyle, setDesktopLiveStyle] = useState(undefined);
@@ -87,7 +88,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
   // A published invitation uses one history entry for its open bottom sheet.
   // Android back/swipe pops that entry and closes the sheet without leaving the page.
   useEffect(() => {
-    if (previewMode && previewMode !== "sales-preview") return;
+    if (managedHistory || (previewMode && previewMode !== "sales-preview")) return;
     const onPopState = () => {
       if (!sheetHistoryRef.current) return;
       sheetHistoryRef.current = null;
@@ -95,12 +96,12 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [previewMode]);
+  }, [previewMode, managedHistory]);
 
   const openSheet = (nextSheet) => {
     hintDismissedRef.current = true;
     setShowHint(false);
-    if ((!previewMode || previewMode === "sales-preview") && !sheetHistoryRef.current) {
+    if (!managedHistory && (!previewMode || previewMode === "sales-preview") && !sheetHistoryRef.current) {
       const token = `dd-invitation-sheet-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       window.history.pushState({ ...window.history.state, ddInvitationSheet: token }, "", window.location.href);
       sheetHistoryRef.current = token;

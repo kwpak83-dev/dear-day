@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import GalleryZoomImage from "./gallery-zoom-image";
+import { useEditorPopupState } from "../../../lib/editor-popup-history";
 
 const SWIPE_THRESHOLD = 50;
 
 export default function Gallery({ photos, idPrefix = "public-gallery", title = "우리의 순간들", allowZoom = false }) {
-  const [active, setActive] = useState(null);
+  const [active, setActive, managedHistory] = useEditorPopupState(null, "gallery-lightbox");
   const [current, setCurrent] = useState(0);
   const titleId = `${idPrefix}-title`;
   const dialog = useRef(null);
@@ -17,6 +18,7 @@ export default function Gallery({ photos, idPrefix = "public-gallery", title = "
   const open = active !== null;
   const moveCurrent = delta => setCurrent(index => (index + delta + photos.length) % photos.length);
   const close = () => {
+    if (managedHistory) { setActive(null); return; }
     if (historyEntry.current) { window.history.back(); return; }
     dialog.current?.close(); setActive(null);
   };
@@ -47,6 +49,11 @@ export default function Gallery({ photos, idPrefix = "public-gallery", title = "
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialog.current?.showModal();
+    if (managedHistory) return () => {
+      dialog.current?.close();
+      document.body.style.overflow = previous;
+      opener.current?.focus({ preventScroll: true });
+    };
     if (!historyEntry.current) {
       window.history.pushState({ ...window.history.state, galleryLightbox: true }, "");
       historyEntry.current = true;
@@ -63,7 +70,7 @@ export default function Gallery({ photos, idPrefix = "public-gallery", title = "
       document.body.style.overflow = previous;
       opener.current?.focus();
     };
-  }, [open]);
+  }, [open, managedHistory]);
 
   if (!photos.length) return null;
   const showPhoto = (index, event) => { opener.current = event.currentTarget; setActive(index); };
@@ -79,7 +86,7 @@ export default function Gallery({ photos, idPrefix = "public-gallery", title = "
       <span className="public-gallery-count" aria-live="polite">{current + 1} / {photos.length}</span>
     </div>
     {photos.length > 1 && <div className="public-gallery-thumbs" aria-label="갤러리 사진 선택">{photos.map((photo,index)=><div role="button" tabIndex={0} key={photo.id} className={`public-gallery-thumb${index===current?" is-active":""}`} aria-label={`${index+1}번 사진 보기`} aria-current={index===current?"true":undefined} onClick={()=>setCurrent(index)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setCurrent(index);}}}><img src={photo.thumbnailUrl||photo.url} alt="" loading="lazy" fetchPriority="low" decoding="async" width="100" height="100"/></div>)}</div>}
-    <dialog ref={dialog} className="gallery-lightbox" aria-label="갤러리 사진 전체보기" onCancel={event => { event.preventDefault(); close(); }} onClose={() => setActive(null)} onKeyDown={event => {
+    <dialog ref={dialog} className="gallery-lightbox" aria-label="갤러리 사진 전체보기" onCancel={event => { event.preventDefault(); close(); }} onClose={() => { if (!managedHistory) setActive(null); }} onKeyDown={event => {
       if (event.key === "ArrowLeft") { event.preventDefault(); step(-1); }
       if (event.key === "ArrowRight") { event.preventDefault(); step(1); }
     }}>

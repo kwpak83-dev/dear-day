@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import { BANK_OPTIONS } from "../lib/bank-options";
+import { useEditorPopupState } from "../lib/editor-popup-history";
 
 export default function BankSelector({ value, onChange }) {
   const isPresetBank = BANK_OPTIONS.some((bank) => bank.name === value);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useEditorPopupState(false, "bank-selector");
   const [directMode, setDirectMode] = useState(
     Boolean(value) && !isPresetBank
   );

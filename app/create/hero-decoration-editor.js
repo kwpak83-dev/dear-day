@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import PhotoFilePicker from "../../components/photo-file-picker";
 import { applyHeroDecorOverride, heroDecorLabel, isHeroDecorAddition, HERO_DECOR_RANGES } from "../../lib/hero-decor-overrides.mjs";
+import { useEditorPopupState } from "../../lib/editor-popup-history";
 
 const ranges = [
   ["x", "가로 위치", 1], ["y", "세로 위치", 1], ["width", "크기", 1],
@@ -11,16 +12,19 @@ const ranges = [
 ];
 
 export default function HeroDecorationEditor({ layers, overrides, assets, disabled, uploadTarget, onUpload, onChange, preview }) {
-  const [editingId, setEditingId] = useState(null);
+  const [editingId, setEditingId, managedHistory] = useEditorPopupState(null, "hero-decoration");
   const editingLayer = layers.find(layer => layer.id === editingId && (!isHeroDecorAddition(layer) || overrides?.[layer.id]?.url));
+  useEffect(() => {
+    if (editingId && !editingLayer) setEditingId(null);
+  }, [editingId, editingLayer]);
   useEffect(() => {
     if (!editingLayer) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const escape = event => { if (event.key === "Escape") setEditingId(null); };
-    window.addEventListener("keydown", escape);
+    if (!managedHistory) window.addEventListener("keydown", escape);
     return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", escape); };
-  }, [Boolean(editingLayer)]);
+  }, [Boolean(editingLayer), managedHistory]);
   if (!layers.length) return null;
   const replacementLayers = layers.filter(layer => !isHeroDecorAddition(layer));
   const additionLayers = layers.filter(isHeroDecorAddition);
