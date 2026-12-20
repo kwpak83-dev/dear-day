@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import PhotoFilePicker from "../../components/photo-file-picker";
 import { applyHeroDecorOverride, heroDecorLabel, isHeroDecorAddition, HERO_DECOR_RANGES } from "../../lib/hero-decor-overrides.mjs";
@@ -11,7 +11,7 @@ const ranges = [
   ["rotation", "회전", 1], ["opacity", "투명도", 0.01],
 ];
 
-export default function HeroDecorationEditor({ layers, overrides, assets, disabled, uploadTarget, onUpload, onChange, preview }) {
+export default function HeroDecorationEditor({ presetId, layers, overrides, assets, disabled, uploadTarget, onUpload, onChange, preview }) {
   const [editingId, setEditingId, managedHistory] = useEditorPopupState(null, "hero-decoration");
   const editingLayer = layers.find(layer => layer.id === editingId && (!isHeroDecorAddition(layer) || overrides?.[layer.id]?.url));
   useEffect(() => {
@@ -25,24 +25,22 @@ export default function HeroDecorationEditor({ layers, overrides, assets, disabl
     if (!managedHistory) window.addEventListener("keydown", escape);
     return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", escape); };
   }, [Boolean(editingLayer), managedHistory]);
-  if (!layers.length) return null;
+  const [additionDisclosure, setAdditionDisclosure] = useState(null);
   const replacementLayers = layers.filter(layer => !isHeroDecorAddition(layer));
   const additionLayers = layers.filter(isHeroDecorAddition);
-  return <div className="form-section">
-    <h3>표지 장식 이미지</h3>
-    {[...replacementLayers, ...additionLayers].map((layer, index) => {
+  const hasAddedImage = additionLayers.some(layer => Boolean(overrides?.[layer.id]?.url));
+  const additionsExpanded = Boolean(editingLayer && isHeroDecorAddition(editingLayer)) ||
+    (additionDisclosure && additionDisclosure.presetId === presetId ? additionDisclosure.expanded : hasAddedImage);
+  if (!layers.length) return null;
+  const renderLayer = (layer, index) => {
       const addition = isHeroDecorAddition(layer);
-      const additionIndex = index - replacementLayers.length;
+      const additionIndex = index;
       const override = overrides?.[layer.id] || {};
       const rendered = applyHeroDecorOverride(layer, override);
       const label = heroDecorLabel(layer, addition ? `추가 이미지 ${additionIndex + 1}` : undefined);
       const empty = addition && !override.url;
       const image = override.url || (!addition ? assets?.[layer.assetId] : undefined);
       return <div key={layer.id}>
-        {addition && additionIndex === 0 && <>
-          <h4>추가 이미지</h4>
-          <p className="dd-hero-decor-help">원하는 이미지나 로고를 최대 {additionLayers.length}개까지 추가할 수 있어요. (선택 사항)</p>
-        </>}
         <fieldset className="dd-hero-decor-card" disabled={disabled} style={{ border: "1px solid #eadfd8", borderRadius: 10, padding: 12, margin: "0 0 10px", minWidth: 0 }}>
         <legend>{label}</legend>
         {image && <img src={image} alt={label} loading="lazy" style={{ width: 92, height: 76, objectFit: "contain" }} />}
@@ -79,6 +77,17 @@ export default function HeroDecorationEditor({ layers, overrides, assets, disabl
           </section>
         </div>, document.body)}
       </fieldset></div>;
-    })}
+  };
+  return <div className="form-section">
+    <h3>표지 장식 이미지</h3>
+    {replacementLayers.map(renderLayer)}
+    {additionLayers.length > 0 && <div>
+      <label className="dd-hero-decor-visible">
+        <input type="checkbox" checked={additionsExpanded} disabled={disabled}
+          onChange={event => setAdditionDisclosure({ presetId, expanded: event.target.checked })} /> 추가 이미지 사용
+      </label>
+      <p className="dd-hero-decor-help">원하는 이미지나 로고를 최대 {additionLayers.length}개까지 추가할 수 있어요. (선택 사항) 접어도 등록된 이미지는 유지돼요.</p>
+      {additionsExpanded && additionLayers.map(renderLayer)}
+    </div>}
   </div>;
 }
