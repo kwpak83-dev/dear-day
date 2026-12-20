@@ -3,11 +3,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import InvitationProgram from "../../components/invitation/invitation-program";
 import ProgramIcon, { PROGRAM_ICONS, PROGRAM_ICON_CATEGORIES } from "../../components/invitation/program-icons";
 import { normalizeProgram, PROGRAM_LIMITS, PROGRAM_DEFAULTS } from "../../lib/invitation-program";
+import { useEditorPopupState } from "../../lib/editor-popup-history";
 
 export default function ProgramEditor({ value, eventKind, onChange, defaultProgram, onRestore }) {
   const program = normalizeProgram(value);
   const titleId = useId();
-  const [restoreOpen,setRestoreOpen] = useState(false);
+  const [restoreOpen,setRestoreOpen,managedHistory] = useEditorPopupState(false,"program-restore");
   const restoreButton = useRef(null);
   const restoreCancel = useRef(null);
   const canRestore = program.enabled && Boolean(defaultProgram && onRestore);
@@ -24,19 +25,19 @@ export default function ProgramEditor({ value, eventKind, onChange, defaultProgr
     if (!restoreOpen) return;
     restoreCancel.current?.focus();
     const escape = event => { if (event.key === "Escape") closeRestore(); };
-    document.addEventListener("keydown",escape);
+    if(!managedHistory)document.addEventListener("keydown",escape);
     return () => document.removeEventListener("keydown",escape);
-  },[restoreOpen]);
-  const [pickerId,setPickerId] = useState(null);
+  },[restoreOpen,managedHistory]);
+  const [pickerId,setPickerId] = useEditorPopupState(null,"program-clipart");
   const [category,setCategory] = useState("all");
-  const [previewOpen,setPreviewOpen] = useState(false);
+  const [previewOpen,setPreviewOpen] = useEditorPopupState(false,"program-preview");
   const editorRef = useRef(null);
   const resizeTitle = node => { if (!node) return; node.style.height = "auto"; node.style.height = `${node.scrollHeight}px`; };
   useEffect(() => { editorRef.current?.querySelectorAll(".dd-program-title-autosize").forEach(resizeTitle); }, [program.items]);
   const pickerRef = useRef(null);
   const openerRef = useRef(null);
-  useEffect(() => { if(!pickerId) return; const escape=e=>{if(e.key==="Escape") setPickerId(null)}; document.addEventListener("keydown",escape); pickerRef.current?.focus(); return ()=>document.removeEventListener("keydown",escape); },[pickerId]);
-  useEffect(() => { if (!previewOpen) return; const onKey = e => { if (e.key === "Escape") setPreviewOpen(false); }; document.addEventListener("keydown",onKey); return () => document.removeEventListener("keydown",onKey); },[previewOpen]);
+  useEffect(() => { if(!pickerId) return; const escape=e=>{if(e.key==="Escape") setPickerId(null)}; if(!managedHistory)document.addEventListener("keydown",escape); pickerRef.current?.focus(); return ()=>document.removeEventListener("keydown",escape); },[pickerId,managedHistory]);
+  useEffect(() => { if (!previewOpen || managedHistory) return; const onKey = e => { if (e.key === "Escape") setPreviewOpen(false); }; document.addEventListener("keydown",onKey); return () => document.removeEventListener("keydown",onKey); },[previewOpen,managedHistory]);
   const closePicker=()=>{setPickerId(null);requestAnimationFrame(()=>openerRef.current?.focus());};
   const commit = next => {
     const normalized = normalizeProgram(next);

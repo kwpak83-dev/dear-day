@@ -1,20 +1,32 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { normalizeNotice } from "../../../lib/invitation-notice";
+import { EditorPopupHistoryContext, useEditorPopupState } from "../../../lib/editor-popup-history";
 
 export default function InvitationNotice({ notice: rawNotice, slug, imageUrl, preview = false, autoOpen = true, onClose, pagePortal = false }) {
   const notice = normalizeNotice(rawNotice);
   const noticeTitleId = useId();
   const canRenderNotice = Boolean(notice.enabled && notice.title && notice.body);
   // Render the notice in the initial HTML; do not wait for client hydration.
-  const [open, setOpen] = useState(() => autoOpen && notice.enabled && Boolean(notice.title) && Boolean(notice.body));
+  const popupHistory = useContext(EditorPopupHistoryContext);
+  const editorHistory = pagePortal && preview ? popupHistory : null;
+  const [open, setOpen, managedHistory] = useEditorPopupState(false, "preview-notice", editorHistory,
+    !editorHistory && autoOpen && canRenderNotice);
+  const wasOpen = useRef(open);
   const [skipToday, setSkipToday] = useState(false);
   const [previewPortal, setPreviewPortal] = useState(null);
   const [overlayPortal, setOverlayPortal] = useState(null);
   const [previewTriggerStyle, setPreviewTriggerStyle] = useState(undefined);
   const previewMarkerRef = useRef(null);
   const storageKey = `dearday-notice:${slug}:${notice.version}`;
+  useEffect(() => {
+    if (managedHistory && wasOpen.current && !open) {
+      onClose?.();
+      setSkipToday(false);
+    }
+    wasOpen.current = open;
+  }, [open, managedHistory, onClose]);
   useEffect(() => {
     if (!autoOpen || !notice.enabled || !notice.title || !notice.body) return;
     const releaseHeroIntro = () => document.querySelector(".shared-public-invitation")?.classList.remove("dd-hero-intro-waits-for-notice");
@@ -76,7 +88,7 @@ export default function InvitationNotice({ notice: rawNotice, slug, imageUrl, pr
       } catch {}
     }
     setOpen(false);
-    onClose?.();
+    if (!managedHistory) onClose?.();
     document.getElementById("dd-notice-early-style")?.remove();
     setSkipToday(false);
     document.querySelector(".shared-public-invitation")?.classList.remove("dd-hero-intro-waits-for-notice");

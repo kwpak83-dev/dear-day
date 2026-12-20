@@ -23,6 +23,7 @@ import { heroPhotoSaturationValue, updateHeroPhotoChoice } from "../../lib/hero-
 import { HERO_USER_ZOOM_MIN, HERO_USER_ZOOM_MAX, HERO_USER_ZOOM_STEP, heroUserZoomControl, heroSlotZoomControl, updateHeroSlotZoom } from "../../lib/hero-photo-user-zoom.mjs";
 import PhotoFilePicker from "../../components/photo-file-picker";
 import HeroDecorationEditor from "./hero-decoration-editor";
+import { createEditorPopupHistory, EditorPopupHistoryContext, useEditorPopupState } from "../../lib/editor-popup-history";
 import { prepareUserHeroDecoration } from "../../lib/optimize-hero-decoration";
 import HeroEnglishNameFields from "../../components/invitation/hero-english-name-fields";
 import { activeHeroLayerOverrides, composeHeroTextLayers, editHeroEnglishName, heroEnglishRoles, normalizeHeroBinding, readHeroDirectText, resolveHeroText } from "../../lib/hero-text-binding";
@@ -280,8 +281,11 @@ function BirthDateField({ label, value, onChange }) {
 }
 
 export default function CreateInvitation() {
+  const [popupHistory] = useState(createEditorPopupHistory);
   const [invitation, setInvitation] = useState(initialInvitation);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const exitConfirmOpenRef = useRef(exitConfirmOpen);
+  exitConfirmOpenRef.current = exitConfirmOpen;
   const [exitSaving, setExitSaving] = useState(false);
   const savedInvitationSnapshot = useRef(JSON.stringify(initialInvitation));
   const latestInvitation = useRef(invitation);
@@ -320,10 +324,8 @@ export default function CreateInvitation() {
   transportLatest.current = invitation;
   useEffect(() => () => { transportRequest.current?.abort(); transportRequest.current = null; }, []);
   const [provider, setProvider] = useState("");
-  const [published, setPublished] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const previewOpenRef = useRef(false);
-  previewOpenRef.current = previewOpen;
+  const [published, setPublished] = useEditorPopupState(false, "published", popupHistory);
+  const [previewOpen, setPreviewOpen] = useEditorPopupState(false, "preview", popupHistory);
   const [liveNoticeDismissed, setLiveNoticeDismissed] = useState(false);
   const [fullNoticeDismissed, setFullNoticeDismissed] = useState(false);
   const [editorStep, setEditorStep] = useState(0);
@@ -334,39 +336,22 @@ export default function CreateInvitation() {
   const [introReplay,setIntroReplay]=useState(0);
   const [introPlaying,setIntroPlaying]=useState(false);
   const [introFontPickerOpen,setIntroFontPickerOpen]=useState(false);
-  const [heroTextEditorOpen,setHeroTextEditorOpen]=useState(false);
-  const [heroPhotoEditorOpen,setHeroPhotoEditorOpen]=useState(false);
-  const [couplePreviewOpen, setCouplePreviewOpen] = useState(false);
-  const [parentsPreviewOpen, setParentsPreviewOpen] = useState(false);
-  const [loveStoryPreviewOpen, setLoveStoryPreviewOpen] = useState(false);
+  const [heroTextEditorOpen,setHeroTextEditorOpen]=useEditorPopupState(false,"hero-text",popupHistory);
+  const [heroPhotoEditorOpen,setHeroPhotoEditorOpen]=useEditorPopupState(false,"hero-photo",popupHistory);
+  const [couplePreviewOpen, setCouplePreviewOpen] = useEditorPopupState(false,"couple-preview",popupHistory);
+  const [parentsPreviewOpen, setParentsPreviewOpen] = useEditorPopupState(false,"parents-preview",popupHistory);
+  const [loveStoryPreviewOpen, setLoveStoryPreviewOpen] = useEditorPopupState(false,"love-story-preview",popupHistory);
   const [heroTextEditorIndex,setHeroTextEditorIndex]=useState(0);
   const [heroAdjustmentLocks,setHeroAdjustmentLocks]=useState({});
   useEffect(()=>{setHeroAdjustmentLocks({});},[heroTextEditorOpen,heroTextEditorIndex]);
-  // Give the full-preview overlay its own history entry, so mobile Back returns to editing.
-  useEffect(() => {
-    if (!previewOpen) return;
-    const marker = "dearday-preview";
-    if (window.history.state?.deardayOverlay !== marker) {
-      window.history.pushState({ ...(window.history.state || {}), deardayOverlay: marker }, "", window.location.href);
-    }
-    const onBack = (event) => {
-      // Nested overlays (such as the gallery lightbox) return to this entry first.
-      if (event.state?.deardayOverlay !== marker) setPreviewOpen(false);
-    };
-    window.addEventListener("popstate", onBack);
-    return () => window.removeEventListener("popstate", onBack);
-  }, [previewOpen]);
-  const closePreview = () => {
-    if (window.history.state?.deardayOverlay === "dearday-preview") window.history.back();
-    else setPreviewOpen(false);
-  };
+  const closePreview = () => setPreviewOpen(false);
 
   const [eventStatus, setEventStatus] = useState("draft");
   const [eventReadOnly, setEventReadOnly] = useState(false);
   const [eventReady, setEventReady] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [paymentComplete, setPaymentComplete] = useState(false);
-  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [publishConfirmOpen, setPublishConfirmOpen] = useEditorPopupState(false,"publish-confirm",popupHistory);
   const [heroDecorNotice, setHeroDecorNotice] = useState("");
   const [flowNotice, setFlowNotice] = useState("");
   const [addressCopied, setAddressCopied] = useState(false);
@@ -385,7 +370,7 @@ export default function CreateInvitation() {
   const [templateOptionsStatus, setTemplateOptionsStatus] = useState("loading");
   const [eventTypeConfigs, setEventTypeConfigs] = useState([]);
   const [bgmTracks, setBgmTracks] = useState([]);
-  const [bgmInfoTrack, setBgmInfoTrack] = useState(null);
+  const [bgmInfoTrack, setBgmInfoTrack] = useEditorPopupState(null,"bgm-info",popupHistory);
   const [uploadingBgm, setUploadingBgm] = useState(false);
   const [bgmNotice, setBgmNotice] = useState("");
   const [heroOptions, setHeroOptions] = useState([]);
@@ -416,11 +401,11 @@ export default function CreateInvitation() {
   const [templateRender, setTemplateRender] = useState({ templateId: "", eventKind: "", status: "idle", config: null, assets: {} });
   const [templateRevision, setTemplateRevision] = useState(0);
   const [templateNotice, setTemplateNotice] = useState("");
-  const [designPickerOpen, setDesignPickerOpen] = useState(null);
+  const [designPickerOpen, setDesignPickerOpen] = useEditorPopupState(null,"design-picker",popupHistory);
   const [bodyStylePreviewOpen, setBodyStylePreviewOpen] = useState(false);
   const [bodyPaletteOpen, setBodyPaletteOpen] = useState(true);
   const [bodyColorsOpen, setBodyColorsOpen] = useState(true);
-  const [bodyFontPicker, setBodyFontPicker] = useState(null);
+  const [bodyFontPicker, setBodyFontPicker] = useEditorPopupState(null,"body-font",popupHistory);
   const [submitting, setSubmitting] = useState("");
   const [galleryBusy, setGalleryBusy] = useState(false);
   const [galleryPhotos, setGalleryPhotos] = useState([]);
@@ -1340,6 +1325,10 @@ export default function CreateInvitation() {
     return { ...reset, heroSlotAdjustments: adjustments };
   });
   const editableHeroTextLayers=(selectedHero?.config?.textLayers||[]).filter(layer=>normalizeHeroBinding(layer.binding)||((!layer.source||layer.source==="custom")&&typeof layer.text==="string"&&layer.text.trim()));
+  useEffect(() => {
+    if (heroTextEditorOpen && !editableHeroTextLayers.length) setHeroTextEditorOpen(false);
+    if (heroPhotoEditorOpen && (hasPhotoSlots || !invitation.coverPhotoUrl)) setHeroPhotoEditorOpen(false);
+  }, [heroTextEditorOpen, editableHeroTextLayers.length, heroPhotoEditorOpen, hasPhotoSlots, invitation.coverPhotoUrl]);
   const selectedHeroFrame=selectedHero?.assets?.hero_frame||null;
   const introDefaults=selectedHero?.config?.intro || templateRender.config?.hero?.intro || {};
   const effectiveIntro={enabled:false,text:"We’re getting Married!",fontId:"great-vibes",fontSize:36,textColor:"#7b665d",backgroundColor:"#f8f4ef",writeDuration:1.8,holdDuration:0.8,fadeDuration:0.6,...introDefaults,...(invitation.heroIntroOverrides||{})};
@@ -1722,31 +1711,33 @@ export default function CreateInvitation() {
     process.env.NEXT_PUBLIC_INVITATION_UPLOAD_RESERVATIONS_READY === "true"
       ? ensureEventSlugForUpload()
       : eventSlug || "";
-  // A history sentinel catches Android hardware Back and browser Back without
-  // navigating away before the user decides. Full-preview Back has its own entry.
+  // The editor guard runs only after the top popup has handled navigation.
   useEffect(() => {
     if (!eventReady) return;
-    const marker = "dearday-editor-guard";
-    if (window.history.state?.deardayOverlay !== marker) {
-      window.history.pushState({ ...(window.history.state || {}), deardayOverlay: marker }, "", window.location.href);
-    }
-    const onBack = () => {
-      if (skipExitWarning.current || previewOpenRef.current) return;
-      // Returning from a nested live-preview overlay to the editor guard is not an editor exit.
-      if (window.history.state?.deardayOverlay === marker) return;
-      if (window.history.state?.deardayOverlay !== marker) {
-        window.history.pushState({ ...(window.history.state || {}), deardayOverlay: marker }, "", window.location.href);
+    popupHistory.activate();
+    const onBack = event => {
+      if (skipExitWarning.current || popupHistory.onPopState(event.state)) return;
+      popupHistory.ensureGuard();
+      if (exitConfirmOpenRef.current) {
+        exitDestination.current = null;
+        setExitConfirmOpen(false);
+        return;
       }
       if (hasUnsavedChanges()) { exitDestination.current = { type: "back" }; setExitConfirmOpen(true); }
       else { skipExitWarning.current = true; window.history.go(-2); }
+    };
+    const onEscape = event => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (popupHistory.closeTop()) { event.preventDefault(); event.stopImmediatePropagation(); }
     };
     const onBeforeUnload = event => {
       if (!skipExitWarning.current && hasUnsavedChanges()) { event.preventDefault(); event.returnValue = ""; }
     };
     window.addEventListener("popstate", onBack);
+    window.addEventListener("keydown", onEscape, true);
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => { window.removeEventListener("popstate", onBack); window.removeEventListener("beforeunload", onBeforeUnload); };
-  }, [eventReady]);
+    return () => { popupHistory.deactivate(); window.removeEventListener("popstate", onBack); window.removeEventListener("keydown", onEscape, true); window.removeEventListener("beforeunload", onBeforeUnload); };
+  }, [eventReady, popupHistory]);
   const requestEditorExit = (event, href) => {
     if (!hasUnsavedChanges()) return;
     event.preventDefault();
@@ -1939,7 +1930,7 @@ export default function CreateInvitation() {
   };
   const previewPlaceActions = () => invitation.venueAddress ? <><div className="public-address-copy"><button type="button" onClick={copyAddress}>{addressCopied ? "복사됨" : "주소 복사"}</button><span role="status" aria-live="polite">{addressCopied ? "주소가 복사되었습니다." : ""}</span></div><InvitationMap address={invitation.venueAddress} /></> : null;
 
-  return <main className={`create-page${editorStep === 4 ? " dd-program-step" : ""}`}>
+  return <EditorPopupHistoryContext.Provider value={popupHistory}><main className={`create-page${editorStep === 4 ? " dd-program-step" : ""}`}>
     <MobileInputController rootSelector=".create-page" hero={heroTextEditorOpen ? { index: heroTextEditorIndex, count: editableHeroTextLayers.length, move: delta => setHeroTextEditorIndex(i => Math.max(0, Math.min(editableHeroTextLayers.length - 1, i + delta))) } : null} />
     <header className="create-header"><a className="brand" href="/" aria-label="DearDay 홈" onClick={event=>requestEditorExit(event,"/")}><DearDayLogo /></a><div className="create-user"><a href="/my-invitations" onClick={event=>requestEditorExit(event,"/my-invitations")}>마이페이지</a><button type="button" className="dd-header-save" onClick={() => saveDraft({ showSuccessToast: true })} disabled={!eventReady || Boolean(submitting) || uploadingPhoto || galleryBusy}>{eventStatus === "published" ? "수정사항 반영" : "저장하기"}</button></div></header>
     <div className="create-layout">
@@ -2215,5 +2206,5 @@ export default function CreateInvitation() {
     {parentsPreviewOpen && <div className="dd-couple-preview-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setParentsPreviewOpen(false);}}><div className="dd-couple-preview-dialog" role="dialog" aria-modal="true" aria-label="부모 소개 미리보기"><div className="dd-couple-preview-header"><strong>부모 소개 미리보기</strong><button type="button" aria-label="미리보기 닫기" onClick={()=>setParentsPreviewOpen(false)}>×</button></div><div className="dd-couple-preview-body"><ParentsIntro invitation={invitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig}/></div></div></div>}
     {couplePreviewOpen && <div className="dd-couple-preview-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCouplePreviewOpen(false); }}><div className="dd-couple-preview-dialog" role="dialog" aria-modal="true" aria-label="신랑·신부 소개 미리보기"><div className="dd-couple-preview-header"><strong>신랑·신부 소개 미리보기</strong><button type="button" aria-label="미리보기 닫기" onClick={() => setCouplePreviewOpen(false)}>×</button></div><div className="dd-couple-preview-body dd-wedding-section-preview">{previewReady?<TemplatePreviewCanvas matchPublicViewport stageClassName="dd-wedding-section-preview-stage" canvasClassName="dd-wedding-section-preview-canvas"><InvitationRenderer previewSection="coupleIntro" invitation={previewInvitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} templateId={invitation.templateId} templateConfig={composedTemplateRender.config} templateAssets={composedTemplateRender.assets}/></TemplatePreviewCanvas>:previewLoading}</div></div></div>}
     {loveStoryPreviewOpen && <div className="dd-couple-preview-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setLoveStoryPreviewOpen(false); }}><div className="dd-couple-preview-dialog" role="dialog" aria-modal="true" aria-label="우리의 이야기 미리보기"><div className="dd-couple-preview-header"><strong>우리의 이야기 미리보기</strong><button type="button" aria-label="미리보기 닫기" onClick={() => setLoveStoryPreviewOpen(false)}>×</button></div><div className="dd-couple-preview-body dd-wedding-section-preview">{previewReady?<TemplatePreviewCanvas matchPublicViewport stageClassName="dd-wedding-section-preview-stage" canvasClassName="dd-wedding-section-preview-canvas"><InvitationRenderer previewSection="loveStory" invitation={previewInvitation} eventKind={invitation.eventKind} eventTypeConfig={eventTypeConfig} templateId={invitation.templateId} templateConfig={composedTemplateRender.config} templateAssets={composedTemplateRender.assets}/></TemplatePreviewCanvas>:previewLoading}</div></div></div>}
-  </main>;
+  </main></EditorPopupHistoryContext.Provider>;
 }
