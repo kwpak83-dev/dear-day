@@ -19,7 +19,7 @@ function ClassicDateSection({ eventDate, eventTime, title, wedding, eventKind })
   const cells = Array.from({ length: firstDay + daysInMonth }, (_, index) => index < firstDay ? null : index - firstDay + 1);
 
   const names = title || "";
-  const eventText = eventKind === "first_birthday" ? "돌잔치" : wedding && names ? `${names.replace(" & ", " ♡ ")}의 결혼식` : names;
+  const eventText = eventKind === "first_birthday" ? "돌잔치" : eventKind === "gathering" ? "행사" : wedding && names ? `${names.replace(" & ", " ♡ ")}의 결혼식` : names;
 
   return <section className="classic-section classic-date">
     <ClassicHeading eyebrow="DATE">날짜 안내</ClassicHeading>
