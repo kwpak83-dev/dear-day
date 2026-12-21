@@ -18,8 +18,8 @@ test("event dates fit both languages without overflow and respond to fonts and w
         import {createRoot} from "react-dom/client";
         import InvitationRenderer from "./components/invitation/invitation-renderer";
         const root = createRoot(document.querySelector("#box"));
-        window.render = (date = "2027-12-25", time = "23:30", padding = 0, hidden = false, messageWidth = 200) =>
-          root.render(<InvitationRenderer invitation={{eventKind:"wedding",date,time,message:"같은 너비를 유지하는 본문",venue:"디어데이"}}
+        window.render = (date = "2027-12-25", time = "23:30", padding = 0, hidden = false, messageWidth = 200, eventKind = "wedding", fields = {}) =>
+          root.render(<InvitationRenderer invitation={{eventKind,date,time,message:"같은 너비를 유지하는 본문",venue:"디어데이",...fields}}
             eventTypeConfig={{fields:{schedule:{state:hidden?"none":"optional"}}}}
             templateConfig={{safeArea:{sections:{date:{enabled:true,left:padding,right:padding},invitation:{enabled:true,messageWidth}}}}} />);
       `,
@@ -104,6 +104,36 @@ test("event dates fit both languages without overflow and respond to fonts and w
     }
     await page.evaluate(() => window.render("2027-10-31", "14:00", 55, true));
     await summary.waitFor({ state: "detached" });
+    const countdownTitle = page.locator(".classic-countdown-title");
+    const checkCountdown = async (eventKind, fields, expected) => {
+      await page.evaluate(({eventKind, fields}) => window.render("2027-10-31", "14:00", 0, false, 200, eventKind, fields), {eventKind, fields});
+      await page.waitForFunction(kind => document.querySelector(".invitation-template")?.classList.contains(`dd-event-${kind}`), eventKind);
+      if (expected) {
+        await page.waitForFunction(text => document.querySelector(".classic-countdown-title")?.textContent === text, expected);
+        assert.equal(await countdownTitle.innerText(), expected);
+      } else {
+        await countdownTitle.waitFor({state:"detached"});
+      }
+    };
+    const titleStyle = () => countdownTitle.evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.fontSize, style.marginBottom, getComputedStyle(el, "::before").backgroundImage];
+    });
+    await checkCountdown("first_birthday", {childName:"아이"}, "돌잔치까지");
+    const firstBirthdayStyle = await titleStyle();
+    await checkCountdown("gathering", {eventTitle:"송년 모임"}, "행사까지");
+    assert.deepEqual(await titleStyle(), firstBirthdayStyle);
+    await checkCountdown("gathering", {eventTitle:""}, "행사까지");
+    await checkCountdown("gathering", {eventTitle:"",bodyStyleOverrides:{calendarColor:"#ff0000"}}, "행사까지");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".classic-countdown-circle")).backgroundColor === "rgb(255, 0, 0)");
+    const redTitle = await titleStyle();
+    assert.deepEqual(redTitle.slice(0,2), firstBirthdayStyle.slice(0,2));
+    assert.match(redTitle[2], /color\(srgb 1 0 0 \/ 0\.35\)/);
+    await checkCountdown("wedding", {groom:"정우",bride:"수지"}, "정우 ♡ 수지의 결혼식까지");
+    await checkCountdown("wedding", {}, "");
+    await checkCountdown("birthday", {eventTitle:"생일 파티"}, "생일 파티까지");
+    await checkCountdown("milestone_birthday", {eventTitle:"칠순 잔치"}, "칠순 잔치까지");
+    await checkCountdown("opening", {eventTitle:"오픈 행사"}, "오픈 행사까지");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
