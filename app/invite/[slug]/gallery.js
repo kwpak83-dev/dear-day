@@ -77,6 +77,7 @@ export default function Gallery({ photos, idPrefix = "public-gallery", title = "
 
   return <section className="invitation-gallery" aria-labelledby={titleId}>
     <p className="gallery-kicker">OUR MOMENTS</p><h2 id={titleId}>{title}</h2>
+    <p className="gallery-hint">사진을 눌러 크게 감상하세요.</p>
     <div className="public-gallery-slider">
       <div className="public-gallery-main" onTouchStart={event => beginSwipe(event, "main")} onTouchEnd={finishSwipe} onTouchCancel={() => { swipeStart.current = null; }}>
         <div className="public-gallery-track" style={{ transform: `translate3d(-${current * 100}%,0,0)` }}>

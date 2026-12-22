@@ -5442,3 +5442,7 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .invitation-quick-menu .dd-quick-menu-hint span{font-size:12px;line-height:1}
 @keyframes dd-quick-menu-hint-in{from{opacity:0;transform:translate(-50%,5px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(prefers-reduced-motion:reduce){.invitation-quick-menu .dd-quick-menu-hint{animation:none}}
+
+/* Gallery full-view guidance, shared by all invitation types. */
+.invitation-gallery h2:has(+ .gallery-hint){margin-bottom:8px}
+.invitation-gallery .gallery-hint{margin:0;color:var(--dd-color-caption,var(--dd-color-muted,#777));font-size:12px;font-weight:400;line-height:1.5;letter-spacing:normal;text-align:center}
