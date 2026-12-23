@@ -31,7 +31,7 @@ export default function TemplatePreviewCanvas({
     const stage = stageRef.current;
     if (!stage) return;
     const measure = () => {
-      const width = (fixedDesignWidth || (desktopFixedWidth && window.innerWidth >= 801)) ? DESIGN_WIDTH : matchPublicViewport ? invitationPreviewWidth(window.innerWidth) : DESIGN_WIDTH;
+      const width = fixedDesignWidth || !matchPublicViewport ? DESIGN_WIDTH : invitationPreviewWidth(window.innerWidth, desktopFixedWidth);
       if (stage.clientWidth <= 0) return;
       const nextScale = Math.min(1, stage.clientWidth / width);
       setLayoutWidth(width);

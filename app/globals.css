@@ -4902,6 +4902,10 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 /* Full-screen editor preview: render at the same 390px design width as the
    inline greeting preview and editor phone, then zoom the whole canvas to fit. */
 .dd-editor-full-preview-stage{width:100%;min-width:0}
+@media(max-width:800px){
+  /* The editor's desktop width cap must not shrink its mobile preview stages. */
+  .create-page :is(.dd-editor-live-preview-stage,.dd-editor-full-preview-stage,.dd-message-preview-stage){max-width:none!important}
+}
 .dd-editor-full-preview-stage > .dd-editor-full-preview-canvas{
   width:var(--dd-template-preview-layout-width,390px);
   max-width:none;
