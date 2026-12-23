@@ -8,9 +8,10 @@ import TemplatePreviewCanvas from "./template-preview-canvas";
 /**
  * Real invitation section preview: uses the same renderer and template config
  * as the user's invitation, but displays only INVITATION at the public
- * viewport layout width (capped at 540px). The modal never persists edits or sends RSVP/guestbook requests.
+ * viewport layout width (capped at 540px), or the editor's 390px desktop width.
+ * The modal never persists edits or sends RSVP/guestbook requests.
  */
-export default function InvitationMessagePreview({ invitation, eventKind, eventTypeConfig, templateId, templateConfig, templateAssets, onClose, inline = false, screenEffectConfig = null }) {
+export default function InvitationMessagePreview({ invitation, eventKind, eventTypeConfig, templateId, templateConfig, templateAssets, onClose, inline = false, screenEffectConfig = null, desktopFixedWidth = false }) {
   useEffect(() => {
     if (inline || !onClose) return;
     const onKey = (event) => { if (event.key === "Escape") onClose(); };
@@ -18,7 +19,7 @@ export default function InvitationMessagePreview({ invitation, eventKind, eventT
     return () => window.removeEventListener("keydown", onKey);
   }, [inline, onClose]);
 
-  const previewContent = <TemplatePreviewCanvas matchPublicViewport stageClassName="dd-message-preview-stage" canvasClassName="dd-message-preview-canvas">
+  const previewContent = <TemplatePreviewCanvas matchPublicViewport desktopFixedWidth={desktopFixedWidth} stageClassName="dd-message-preview-stage" canvasClassName="dd-message-preview-canvas">
       <InvitationRenderer invitation={{ ...invitation, bgmMode: "none", screenEffectMode: "none" }} eventKind={eventKind} eventTypeConfig={eventTypeConfig} templateId={templateId} templateConfig={{ ...templateConfig, effects: { ...templateConfig?.effects, scrollReveal: "none", screenEffect: null }, bgm: { mode: "none" } }} templateAssets={templateAssets} />
       {screenEffectConfig && <div className="dd-message-preview-effect-overlay"><TemplateScreenEffect config={screenEffectConfig} assets={templateAssets} /></div>}
   </TemplatePreviewCanvas>;

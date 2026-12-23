@@ -20,7 +20,7 @@ export default function BodyStyleLivePreview({ invitation, eventKind, templateId
     const viewport = viewportRef.current;
     if (!viewport) return;
     const measure = () => {
-      const width = invitationPreviewWidth(window.innerWidth);
+      const width = invitationPreviewWidth(window.innerWidth, true);
       const scale = viewport.clientWidth / width;
       setLayout(current => current.width === width && current.scale === scale ? current : { width, scale });
     };
