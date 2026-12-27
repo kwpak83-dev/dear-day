@@ -950,6 +950,10 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
 
 .invitation-quick-menu .invitation-quick-copy strong{display:block;font:inherit;white-space:nowrap;color:inherit}
 
+/* Only the program label may be a user-defined long title. */
+.invitation-quick-menu > .invitation-quick-program > .invitation-quick-copy{overflow:hidden}
+.invitation-quick-menu > .invitation-quick-program > .invitation-quick-copy strong{overflow:hidden;text-overflow:ellipsis}
+
 .invitation-quick-menu .invitation-quick-copy small{display:none}
 
 .invitation-quick-menu > button:focus-visible{outline:2px solid #536faf;outline-offset:3px}

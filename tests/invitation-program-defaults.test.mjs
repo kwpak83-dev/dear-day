@@ -30,7 +30,7 @@ test("wedding retains sixteen existing examples; five other kinds copy exact sam
     assert.deepEqual(selectInvitationProgramSample(undefined,common),common);
     assert.deepEqual(selectInvitationProgramSample({...normalizeProgram(),title:"빈 샘플"},common),common);
     assert.equal(selectInvitationProgramSample(null,normalizeProgram()),null);
-    assert.deepEqual(invitationProgramDefault(kind,null),{...normalizeProgram(),style:"editorial",enabled:true});
+    assert.deepEqual(invitationProgramDefault(kind,null),{...normalizeProgram(),style:"editorial",enabled:true,title:PROGRAM_DEFAULTS[kind].title});
     // The administrator's sample context keeps its existing inheritance.
     assert.deepEqual(sampleContentToInvitation(mergeCompletedTemplateSamples({program:common},{}),kind).program,common);
     assert.deepEqual(sampleContentToInvitation(mergeCompletedTemplateSamples({program:common},{program:individual}),kind).program,individual);
@@ -80,4 +80,20 @@ test("deleted items, OFF/ON, storage restoration, and older invitations do not r
   assert.deepEqual(applyInvitationProgramDefault(pending,"gathering","first",sample).program,sample);
   const updatedSample=makeSample("관리자 수정","birthday-candy");
   assert.equal(applyInvitationProgramDefault(on,"gathering","first",updatedSample),on);
+});
+
+
+test("six program titles share defaults and retain custom or saved titles",()=>{
+  const titles={wedding:"식순 안내",first_birthday:"잔치 순서",birthday:"파티 일정",milestone_birthday:"잔치 순서",gathering:"행사 일정",opening:"오픈 일정"};
+  for(const [kind,title] of Object.entries(titles)){
+    assert.equal(invitationProgramDefault(kind,null).title,title);
+    assert.equal(getProgramPresentation(makeSample("","ribbon"),kind).title,title);
+    assert.equal(getProgramPresentation(makeSample("  맞춤 제목  ","ribbon"),kind).title,"맞춤 제목");
+    assert.equal(getProgramPresentation(makeSample("가".repeat(80),"ribbon"),kind).title.length,80);
+    assert.equal(restoreInvitationProgramState({program:makeSample("기존 제목","ribbon")}).program.title,"기존 제목");
+    if(kind!=="wedding"){
+      assert.equal(invitationProgramDefault(kind,makeSample("","ribbon")).title,title);
+      assert.equal(invitationProgramDefault(kind,makeSample("기존 샘플","ribbon")).title,"기존 샘플");
+    }
+  }
 });
