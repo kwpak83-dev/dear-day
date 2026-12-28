@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composeHeroTextLayers, editHeroEnglishName, formatHeroSchedule, heroEnglishRoles, heroFieldsFor, heroScheduleFormats, mergeHeroEnglishNames,
+import { composeHeroTextLayers, editHeroEnglishName, formatHeroSchedule, heroEnglishRoles, heroFieldsFor, heroScheduleFormats, heroScheduleGroups, mergeHeroEnglishNames,
   normalizeHeroBinding, normalizeHeroBoundOverrides, resolveHeroText } from '../lib/hero-text-binding.js';
 import { mergeCompletedTemplateSamples, sampleContentToInvitation } from '../lib/completed-template-sample.js';
 import { EVENT_KIND_OPTIONS } from '../lib/event-config.js';
@@ -145,4 +145,44 @@ test('additional schedule presets preserve minute precision and multiline output
   assert.equal(format('compactWeekdayLines','2026-12-05',''), '12.05\nSAT');
   assert.equal(format('englishWeekdayLines','2026-12-05',''), 'DEC 05\nSATURDAY');
   assert.equal(format('englishWeekdayLines','','14:30'), '2:30PM');
+});
+
+
+test('eight date-only formats use the shared renderer without depending on the event time', () => {
+  const cases = {
+    koreanDateMonthDay: "12월 5일",
+    koreanDateWeekday: "12월 5일 토요일",
+    koreanDateShortWeekday: "12월 5일 (토)",
+    numericDateKoreanWeekday: "12.05 (토)",
+    koreanDateYear: "2026년 12월 5일",
+    koreanDateYearWeekday: "2026년 12월 5일 토요일",
+    englishMonthDayWeekdayUpper: "DEC 05 SATURDAY",
+    englishMonthDayWeekdayLong: "December 5, Saturday",
+  };
+  const dateGroup = heroScheduleGroups.find(([label]) => label === '날짜 단독')[1];
+  const allKeys = heroScheduleGroups.flatMap(([, keys]) => keys);
+  assert.equal(Object.keys(heroScheduleFormats).length, 49);
+  assert.equal(dateGroup.length, 21);
+  assert.equal(new Set(allKeys).size, allKeys.length);
+  assert.deepEqual(new Set(allKeys), new Set(Object.keys(heroScheduleFormats)));
+  for (const [preset, expected] of Object.entries(cases)) {
+    assert.ok(dateGroup.includes(preset));
+    const binding = { type: 'schedule', preset };
+    assert.deepEqual(normalizeHeroBinding(JSON.parse(JSON.stringify(binding))), binding);
+    const [label, format] = heroScheduleFormats[preset];
+    assert.equal(label, expected);
+    for (const time of ['', '00:00', '14:30', '23:59']) {
+      assert.equal(formatHeroSchedule('2026-12-05', time, format), expected);
+      for (const [kind] of EVENT_KIND_OPTIONS) {
+        const current = { id: 'date-layer', text: 'DEMO', binding };
+        const presentation = { ...context(kind, {}, { allowDemo: false }), eventDate: '2026-12-05', eventTime: time };
+        assert.equal(resolveHeroText(current, presentation), expected);
+        assert.equal(resolveHeroText(current, { ...presentation, eventDate: '' }), '');
+      }
+    }
+    assert.equal(formatHeroSchedule('2026-02-29', '14:30', format), '');
+    assert.equal(formatHeroSchedule('', '14:30', format), '');
+  }
+  assert.equal(formatHeroSchedule('2024-02-29', '', heroScheduleFormats.koreanDateWeekday[1]), '2월 29일 목요일');
+  assert.equal(formatHeroSchedule('2027-11-30', '', heroScheduleFormats.koreanDateWeekday[1]), '11월 30일 화요일');
 });
