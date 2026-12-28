@@ -3967,7 +3967,7 @@ body:has(.dd-admin-theme-page){background:#f5f9ff;color:#172b51}
 .dd-program-icon-grid{gap:9px}
 .dd-program-icon-grid button{min-height:84px;gap:7px;padding:9px 4px 7px;border:1px solid #e9e3db;border-radius:12px;background:#fffdfb;transition:border-color .15s ease,background .15s ease}
 .dd-program-icon-grid button svg{flex:none;max-width:100%;height:39px;color:#302f2c}
-.dd-program-icon-grid button small{font-size:11px;line-height:1.2;color:#49433d;white-space:nowrap}
+.dd-program-icon-grid button small{max-width:100%;font-size:11px;line-height:1.2;color:#49433d;white-space:normal;overflow-wrap:anywhere}
 .dd-program-icon-grid button[aria-pressed=true]{border:2px solid #bd788e;background:#fff5f7;box-shadow:0 0 0 1px #bd788e22}
 .dd-program-icon-grid button:hover:not([aria-pressed=true]){border-color:#c7bcb2;background:#fff}
 .dd-program-no-icon{display:grid;place-items:center;height:39px;font-size:13px;color:#302f2c}

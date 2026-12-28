@@ -10,17 +10,19 @@ import { mergeCompletedTemplateSamples, sampleContentToInvitation } from "../lib
 
 const item = (iconId, id = iconId || "none") => ({ id, title: id, description: "", time: "", iconId });
 const program = (items, style = "card") => ({ enabled: true, title: "식순", displayMode: "number", style, items });
+const categoryCounts = { kindergarten: 16, seminar: 14, "first-birthday": 8, birthday: 8, opening: 6, education: 11, church: 8, wellness: 8, beauty: 8, professional: 8, retail: 5 };
+const openingIcon = PROGRAM_EVENT_CLIPART.find(icon => icon.id === "opening-ribbon-cutting");
 
-test("32 transparent WebPs have distinct, registered paths alongside all legacy SVGs", async () => {
+test("100 transparent WebPs have distinct, registered paths alongside all legacy SVGs", async () => {
   const folder = new URL("../public/program-clipart/", import.meta.url);
   const files = await readdir(folder);
   assert.equal(LEGACY_PROGRAM_ICON_IDS.length, 80);
   assert.deepEqual(LEGACY_PROGRAM_ICON_IDS.map(id => id + ".svg").sort(), files.filter(name => name.endsWith(".svg")).sort());
-  assert.equal(PROGRAM_EVENT_CLIPART.length, 32);
-  assert.equal(new Set(PROGRAM_ICON_IDS).size, 112);
-  assert.deepEqual(PROGRAM_EVENT_CLIPART_CATEGORIES.map(({ id }) => id), ["kindergarten", "seminar", "first-birthday", "birthday"]);
+  assert.equal(PROGRAM_EVENT_CLIPART.length, 100);
+  assert.equal(new Set(PROGRAM_ICON_IDS).size, 180);
+  assert.deepEqual(PROGRAM_EVENT_CLIPART_CATEGORIES.map(({ id }) => id), Object.keys(categoryCounts));
   for (const { id } of PROGRAM_EVENT_CLIPART_CATEGORIES) {
-    assert.equal(PROGRAM_EVENT_CLIPART.filter(icon => icon.category === id).length, 8);
+    assert.equal(PROGRAM_EVENT_CLIPART.filter(icon => icon.category === id).length, categoryCounts[id]);
   }
   const paths = PROGRAM_EVENT_CLIPART.map(({ id, src }) => {
     assert.equal(src, `/program-clipart/${id}.webp`);
@@ -106,7 +108,7 @@ test("shared picker and both render styles load new WebPs at mobile and PC width
     });
     await page.goto("http://localhost");
     await page.addScriptTag({ content: outputFiles[0].text });
-    const representatives = PROGRAM_EVENT_CLIPART_CATEGORIES.map(({ id }) => PROGRAM_EVENT_CLIPART.find(icon => icon.category === id));
+    const representatives = PROGRAM_EVENT_CLIPART_CATEGORIES.slice(0, 4).map(({ id }) => PROGRAM_EVENT_CLIPART.find(icon => icon.category === id));
     for (const [index, kind] of Object.keys(PROGRAM_DEFAULTS).entries()) {
       const width = [320, 360, 390, 430, 1024, 1280][index];
       await page.setViewportSize({ width, height: 850 });
@@ -130,24 +132,36 @@ test("shared picker and both render styles load new WebPs at mobile and PC width
       const picker = page.getByRole("dialog", { name: "클립아트 선택" });
       const open = () => page.getByRole("button", { name: "항목 1 클립아트 선택" }).click();
       await open();
-      assert.equal(await picker.locator(".dd-program-icon-grid button").count(), 113);
+      assert.equal(await picker.locator(".dd-program-icon-grid button").count(), 181);
       assert.equal(await picker.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth), true, kind);
+      assert.equal(await picker.evaluate(el => {
+        el.scrollTop = el.scrollHeight;
+        const scrolled = el.scrollTop > 0;
+        el.scrollTop = 0;
+        return scrolled;
+      }), true);
       for (const { id, label } of PROGRAM_EVENT_CLIPART_CATEGORIES) {
         await picker.getByRole("button", { name: label, exact: true }).click();
-        assert.equal(await picker.locator(".dd-program-icon-grid img").count(), 8);
+        assert.equal(await picker.locator(".dd-program-icon-grid img").count(), categoryCounts[id]);
         assert.equal(await picker.locator(".dd-program-icon-grid img").evaluateAll((images, key) => images.every(img => img.getAttribute("src").startsWith(`/program-clipart/${key}-`)), id), true);
       }
-      await picker.getByRole("button", { name: "파티 모자", exact: true }).click();
+      await picker.getByRole("button", { name: "개업·오픈", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "hidden" });
+      assert.equal(await page.locator("#card img").first().getAttribute("src"), representatives[0].src);
+      await open();
+      await picker.getByRole("button", { name: "개업·오픈", exact: true }).click();
+      await picker.getByRole("button", { name: "리본 커팅", exact: true }).click();
       for (const style of ["card", "editorial"]) {
         const photo = page.locator(`#${style} img`).first();
-        assert.equal(await photo.getAttribute("src"), representatives[3].src);
+        assert.equal(await photo.getAttribute("src"), openingIcon.src);
         assert.equal(await photo.evaluate(async img => { await img.decode(); return img.naturalWidth; }), 256);
       }
       await page.locator(".dd-program-style-chooser .dd-program-preview-button").click();
       await page.locator(".dd-program-preview-content img").first().waitFor({ state: "visible" });
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "항목 1 아래로 이동" }).click();
-      assert.equal(await page.locator("#card li").nth(1).locator("img").getAttribute("src"), representatives[3].src);
+      assert.equal(await page.locator("#card li").nth(1).locator("img").getAttribute("src"), openingIcon.src);
       await open();
       await picker.getByRole("button", { name: /아이콘 없음/ }).click();
       assert.equal(await page.locator("#card li").first().locator("img").count(), 0);
