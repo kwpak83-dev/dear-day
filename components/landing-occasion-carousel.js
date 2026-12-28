@@ -2,13 +2,7 @@
 import { useEffect, useState } from "react";
 import LandingCoverMarquee from "./landing-cover-marquee";
 
-const CATEGORIES = [
- ["gathering","모임·행사"],
- ["opening","개업·오픈"],
- ["first-birthday","돌잔치"],
- ["birthday","생일"],
- ["milestone_birthday","환갑·칠순·팔순"]
-];
+import { selectLandingOccasionItems } from "../lib/landing-occasion-items.mjs";
 export default function LandingOccasionCarousel() {
  const [items,setItems]=useState([]);
  useEffect(()=>{
@@ -16,12 +10,7 @@ export default function LandingOccasionCarousel() {
   fetch("/api/templates/collection",{signal:controller.signal})
    .then(r=>{if(!r.ok)throw Error("collection unavailable");return r.json()})
    .then(({items:all=[]})=>{
-    // Collection API already returns visible templates ordered by sort_order.
-    // The first visible thumbnail in each category is its homepage representative.
-    const selected=CATEGORIES.map(([category,label])=>{
-      const item=all.find(t=>t.category===category&&t.thumbnail_1_url);
-      return item?{...item,label}:null;
-    }).filter(Boolean);
+    const selected=selectLandingOccasionItems(all);
     if(!controller.signal.aborted)setItems(selected);
    }).catch(()=>{});
   return()=>controller.abort();
