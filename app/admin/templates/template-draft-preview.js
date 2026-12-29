@@ -1,5 +1,7 @@
 "use client";
 
+import TemplatePreviewCanvas from "../../../components/invitation/template-preview-canvas";
+import { INVITATION_PREVIEW_WIDTHS } from "../../../lib/invitation-preview-layout.mjs";
 import { useEffect, useMemo, useState } from "react";
 import { getSupabaseBrowserClient } from "../../../lib/supabase/browser";
 import InvitationRenderer from "../../../components/invitation/invitation-renderer";
@@ -99,19 +101,19 @@ export default function TemplateDraftPreview({ templateId, templateEventKind = "
       <div><h3 id="admin-draft-preview-title">본문 테마 미리보기</h3><p>저장된 편집 Draft · 읽기 전용</p><label style={{display:"grid",gap:4,fontSize:12,fontWeight:700}}>미리보기 유형<select value={eventKind} disabled style={{minHeight:36,padding:"6px 8px"}}>{EVENT_KIND_OPTIONS.filter(([value])=>value===eventKind).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label style={{display:"grid",gap:4,fontSize:12,fontWeight:700}}>미리보기 Hero<select value={heroPresetId} onChange={(e)=>setHeroPresetId(e.target.value)} style={{minHeight:36,padding:"6px 8px"}}>{heroPresets.filter(preset=>(preset.event_kind||"wedding")===eventKind).map((preset)=><option key={preset.id} value={preset.id}>{preset.name}</option>)}</select></label></div>
       <div className="admin-draft-preview-widths" aria-label="미리보기 너비">
         {draft && <button type="button" onClick={openFullPreview}>전체 미리보기</button>}
-        {[390, 540].map((value) => <button key={value} type="button" className={width === value ? "active" : ""} aria-pressed={width === value} onClick={() => setWidth(value)}>{value}px</button>)}
+        {INVITATION_PREVIEW_WIDTHS.map((value) => <button key={value} type="button" className={width === value ? "active" : ""} aria-pressed={width === value} onClick={() => setWidth(value)}>{value}px</button>)}
       </div>
     </div>
     {loading ? <p className="admin-draft-preview-status">미리보기를 준비하는 중이에요.</p> : !draft ?
       <p className="admin-draft-preview-status">Draft 버전을 만든 후 미리보기를 확인할 수 있어요.</p> :
       full ? <p className="admin-draft-preview-status">전체 미리보기를 표시하고 있어요.</p> :
       <div className="admin-draft-preview-scroll">
-        <div className="admin-draft-preview-device full-invitation-renderer dd-bgm-public-style" style={{ width }}>{renderInvitation(width, "admin-live")}</div>
+        <TemplatePreviewCanvas renderWidth={width} stageClassName="dd-admin-preview-stage" canvasClassName="admin-draft-preview-device">{renderInvitation(width, "admin-live")}</TemplatePreviewCanvas>
       </div>}
     {draft && !full && <details style={{width:540,maxWidth:"100%",margin:"8px auto",padding:8,border:"1px dashed #b8a9a1",background:"#fff",fontSize:11}}><summary style={{cursor:"pointer",fontWeight:700}}>Hero 데이터 디버그</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify({ eventKind, invitation: { childName: invitation.childName, childNameLastName: invitation.childNameLastName, childNameFirstName: invitation.childNameFirstName, parent1Name: invitation.parent1Name, parent2Name: invitation.parent2Name, venue: invitation.venue }, textLayers: heroDebug }, null, 2)}</pre></details>}
     {full && <div className="admin-draft-full-preview" role="dialog" aria-modal="true" aria-label="Draft 전체 미리보기" onKeyDown={(event) => { if (event.key === "Escape") setFull(false); }}>
       <div className="admin-draft-full-preview-toolbar" style={{ width, maxWidth: "100%" }}><strong>{`Draft 전체 미리보기 · ${width}px`}</strong><button type="button" onClick={() => setFull(false)}>닫기</button></div>
-      <div className="admin-draft-full-preview-device full-invitation-renderer dd-bgm-public-style" style={{ width, maxWidth: "100%" }}>{renderInvitation(width, "admin-full")}</div>
+      <TemplatePreviewCanvas renderWidth={width} stageClassName="dd-admin-preview-stage" canvasClassName="admin-draft-full-preview-device">{renderInvitation(width, "admin-full")}</TemplatePreviewCanvas>
     </div>}
   </section>;
 }

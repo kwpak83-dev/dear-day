@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { heroEditorPreviewDimensions, livePreviewPhoneScale } from "../lib/invitation-preview-layout.mjs";
+import { heroEditorPreviewDimensions, livePreviewPhoneScale, parseInvitationComparisonWidth } from "../lib/invitation-preview-layout.mjs";
+
+test("collection comparison accepts only explicit mobile design widths", () => {
+  for (const width of [320, 360, 390, 414, 430, 540]) {
+    assert.equal(parseInvitationComparisonWidth(String(width)), width);
+  }
+  for (const invalid of [null, "", "319", "541", "390px", "390.0", "3e2", " 390", 390]) {
+    assert.equal(parseInvitationComparisonWidth(invalid), undefined);
+  }
+});
 
 test("inline HERO sizing uses the available width and preserves the entire tall HERO", () => {
   const dimensions = heroEditorPreviewDimensions(582, 693);
