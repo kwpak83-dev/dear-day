@@ -148,10 +148,11 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
   useEffect(() => {
     const templateRoot = markerRef.current?.closest(".invitation-template") || (previewMode === "landing-experience" ? document.querySelector(".invitation-template") : null);
     if (!templateRoot) return;
-    const phone = (previewMode === "admin-live" || previewMode === "admin-full")
+    const isAdminPreview = previewMode === "admin-live" || previewMode === "admin-full";
+    const phone = isAdminPreview
       ? markerRef.current?.closest(".admin-draft-preview-device, .admin-draft-full-preview-device") || null
       : markerRef.current?.closest(isEditorFullPreview ? ".full-preview-document" : ".preview-phone") || null;
-    const scroller = (previewMode === "admin-live" || previewMode === "admin-full")
+    const scroller = isAdminPreview
       ? markerRef.current?.closest(".admin-draft-preview-scroll, .admin-draft-full-preview") || null
       : markerRef.current?.closest(isEditorFullPreview ? ".full-preview-scroll" : ".preview-content") || null;
     if (isSalesPreview) setDesktopLivePortal(document.body);
@@ -192,7 +193,7 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
     }
     if (!isDesktopLivePreview || !scroller) return;
 
-    if (previewMode === "admin-live" || previewMode === "admin-full") {
+    if (isAdminPreview) {
       scroller.scrollTop = 0;
       setVisible(true);
     }
@@ -208,7 +209,17 @@ export default function InvitationQuickMenu({ invitation, slug, startsAt, previe
       const right = Math.min(viewportRect.right, phoneRect.right);
       const top = isEditorFullPreview ? viewportRect.top : Math.max(viewportRect.top, phoneRect.top);
       const bottom = isEditorFullPreview ? viewportRect.bottom : Math.min(viewportRect.bottom, phoneRect.bottom);
-      setPreviewSheetStyle({ position: "fixed", inset: "auto", left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) });
+      // The admin sheet is portaled outside the transformed canvas. Use the
+      // canvas scale so the sheet retains its layout width and visible bounds.
+      const scale = isAdminPreview && phone?.offsetWidth && phoneRect.width
+        ? phoneRect.width / phone.offsetWidth
+        : 1;
+      setPreviewSheetStyle({
+        position: "fixed", inset: "auto", left, top,
+        width: Math.max(0, right - left) / scale,
+        height: Math.max(0, bottom - top) / scale,
+        ...(scale !== 1 ? { transform: `scale(${scale})`, transformOrigin: "top left" } : {}),
+      });
     };
     setPreviewSheetPortal(document.body);
     positionPreviewSheet();
