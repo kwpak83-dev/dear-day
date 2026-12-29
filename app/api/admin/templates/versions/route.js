@@ -1,7 +1,8 @@
-import { BACKGROUND_PATTERN_KEYS } from "../../../../../lib/background-patterns";
+import { BACKGROUND_PATTERN_KEYS } from "../../../../../lib/background-patterns.js";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { TEMPLATE_FONT_STACKS } from "../../../../../lib/template-config";
+import { TEMPLATE_FONT_STACKS } from "../../../../../lib/template-config.js";
+import { getScreenOrnament, isScreenEffectMotion } from "../../../../../lib/screen-effect-catalog.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail = (error, status) => Response.json({ error }, { status });
@@ -225,17 +226,15 @@ async function saveSections(auth, body) {
 }
 const scrollRevealValues = new Set(["none", "fade", "fade-up"]);
 
-const screenOrnaments = new Set(["blossom","green","autumn","autumn-maple","autumn-mixed","snow","star","heart","rose","lavender","daisy","ginkgo","feather","gold-confetti","color-confetti","balloon","blue-balloon","bubble","ribbon","music","butterfly","moon","blossom-flower","blue-hydrangea","coffee-bean","popcorn","gold-silver-confetti","cherry-petal-real","palm-leaf","snowman"]);
-const screenMotions = new Set(["fall", "flutter", "sparkle"]);
 function validScreenEffect(value) {
   if (value === null) return true;
   const legacy = hasOnlyKeys(value, ["assetId", "count", "minSize", "maxSize", "minDuration", "maxDuration", "sway", "rotate", "opacity"]);
   const modern = hasOnlyKeys(value, ["ornament", "motion", "assetId", "count", "minSize", "maxSize", "minDuration", "maxDuration", "sway", "rotate", "opacity"]);
   if (!legacy && !modern) return false;
   const validAsset = legacy ? uuid.test(value.assetId || "") :
-    (screenOrnaments.has(value.ornament) ? value.assetId === null :
+    (getScreenOrnament(value.ornament)?.adminVisible ? value.assetId === null :
       value.ornament === "custom" && uuid.test(value.assetId || ""));
-  return validAsset && (legacy || screenMotions.has(value.motion)) &&
+  return validAsset && (legacy || isScreenEffectMotion(value.motion)) &&
     Number.isInteger(value.count) && value.count >= 1 && value.count <= 24 &&
     Number.isInteger(value.minSize) && value.minSize >= 8 && value.minSize <= 80 &&
     Number.isInteger(value.maxSize) && value.maxSize >= value.minSize && value.maxSize <= 120 &&

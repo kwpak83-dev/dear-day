@@ -875,6 +875,7 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
 .dd-template-screen-effect img{position:absolute;top:-80px;left:var(--dd-screen-x);width:var(--dd-screen-size);height:auto;opacity:var(--dd-screen-opacity);pointer-events:none;will-change:transform;animation:dd-screen-fall var(--dd-screen-duration) linear var(--dd-screen-delay) infinite}
 @keyframes dd-screen-fall{from{transform:translate3d(0,-10vh,0) rotate(0deg)}to{transform:translate3d(var(--dd-screen-sway),110vh,0) rotate(var(--dd-screen-rotation))}}
 .invitation-template:has(>[data-share-hero])>:is(.dd-template-screen-effect--fall,.dd-template-screen-effect--flutter){clip-path:var(--dd-screen-body-clip,inset(0))}
+.invitation-template>:is(.dd-template-screen-effect--rise,.dd-template-screen-effect--float){clip-path:var(--dd-screen-body-clip,inset(100%))}
 
 @media(prefers-reduced-motion:reduce){.dd-template-screen-effect{display:none}}
 .admin-draft-full-preview{position:fixed;z-index:100;inset:0;overflow:auto;background:#e9e1dc;padding:18px 10px 40px}
@@ -1432,6 +1433,34 @@ h1,h2,h3,p { margin-top:0; }h1,h2 { font-family:Georgia, "Times New Roman", seri
   100%{transform:translate3d(0,110vh,0) rotate(var(--dd-screen-rotation))}
 }
 .dd-template-screen-effect--sparkle img{top:var(--dd-screen-y);animation-name:dd-screen-sparkle;animation-timing-function:ease-in-out}
+.dd-template-screen-effect:is(.dd-template-screen-effect--rise,.dd-template-screen-effect--float){
+  --dd-screen-stage-height:100dvh;
+}
+:is(.dd-effect-inline-preview-stage,.dd-message-preview-effect-overlay,.dd-landing-effects-overlay)>.dd-template-screen-effect:is(.dd-template-screen-effect--rise,.dd-template-screen-effect--float){
+  container-type:size;
+}
+:is(.dd-effect-inline-preview-stage,.dd-message-preview-effect-overlay,.dd-landing-effects-overlay)>.dd-template-screen-effect:is(.dd-template-screen-effect--rise,.dd-template-screen-effect--float)>img{
+  --dd-screen-stage-height:100cqh;
+}
+.dd-template-screen-effect.dd-template-screen-effect--rise[aria-hidden]>img{
+  top:0;
+  animation-name:dd-screen-rise;
+}
+.dd-template-screen-effect.dd-template-screen-effect--float[aria-hidden]>img{
+  top:calc(var(--dd-screen-stage-height) * var(--dd-screen-height-ratio));
+  animation-name:dd-screen-float;
+  animation-timing-function:ease-in-out;
+}
+@keyframes dd-screen-rise{
+  0%{transform:translate3d(0,var(--dd-screen-stage-height),0) rotate(0deg);opacity:0}
+  12%,84%{opacity:var(--dd-screen-opacity)}
+  100%{transform:translate3d(var(--dd-screen-sway),calc(-1 * var(--dd-screen-size)),0) rotate(var(--dd-screen-rotation));opacity:0}
+}
+@keyframes dd-screen-float{
+  0%,100%{transform:translate3d(0,0,0) rotate(0deg);opacity:var(--dd-screen-opacity)}
+  25%{transform:translate3d(clamp(-16px,calc(var(--dd-screen-sway) * .4),16px),-14px,0) rotate(calc(var(--dd-screen-rotation) * .08));opacity:calc(var(--dd-screen-opacity) * .7)}
+  75%{transform:translate3d(clamp(-16px,calc(var(--dd-screen-sway) * -.4),16px),10px,0) rotate(calc(var(--dd-screen-rotation) * -.08));opacity:calc(var(--dd-screen-opacity) * .85)}
+}
 @keyframes dd-screen-sparkle{
   0%,100%{opacity:0;transform:scale(.35) rotate(0deg)}
   40%,60%{opacity:var(--dd-screen-opacity);transform:scale(1) rotate(var(--dd-screen-rotation))}
