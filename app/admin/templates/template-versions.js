@@ -1,4 +1,5 @@
 "use client";
+import { ADMIN_SCREEN_ORNAMENT_CATEGORIES as screenOrnamentCategories, SCREEN_EFFECT_MOTIONS } from "../../../lib/screen-effect-catalog.mjs";
 import { BACKGROUND_PATTERN_GROUPS } from "../../../lib/background-patterns";
 
 
@@ -52,14 +53,6 @@ const sectionsFromConfig = (saved) => Array.isArray(saved) && saved.length === s
     ? saved.map(({ key, enabled }) => ({ key, enabled })) : defaultSections();
 const effectsDefaults = { scrollReveal: "none", scrollRevealDuration: 0.55, scrollRevealTrigger: 30, screenEffect: null };
 const screenEffectDefaults = { ornament: "blossom", motion: "fall", count: 8, minSize: 18, maxSize: 36, minDuration: 10, maxDuration: 18, sway: 30, rotate: true, opacity: 0.8 };
-const screenOrnamentCategories = [
-  ["nature", "자연", [["blossom","벚꽃잎"],["cherry-petal-real","벚꽃잎 (리얼)"],["palm-leaf","종려나무 잎"],["green","초록 나뭇잎"],["autumn","가을 낙엽"],["autumn-maple","단풍잎 낙하"],["autumn-mixed","혼합 가을 낙엽"],["snow","솜눈"],["snowman","감성 눈사람"],["rose","장미 꽃잎"],["lavender","라벤더 꽃잎"],["daisy","데이지 꽃"],["ginkgo","은행잎"],["feather","하얀 깃털"],["butterfly","나비"],["blossom-flower","벚꽃 송이"],["blue-hydrangea","하늘색 수국잎"]]],
-  ["party", "파티", [["heart","하트"],["gold-confetti","골드 컨페티"],["gold-silver-confetti","골드·실버 믹스 컨페티"],["color-confetti","컬러 컨페티"],["balloon","파스텔 풍선"],["blue-balloon","하늘색 풍선"],["ribbon","리본"]]],
-  ["cafe", "카페", [["coffee-bean", "커피콩"]]],
-  ["light", "빛", [["star","별빛"],["bubble","비눗방울"],["moon","초승달"]]],
-  ["cinema", "영화", [["popcorn","팝콘 낱알"]]],
-  ["theme", "테마", [["music","음표"]]],
-];
 const screenOrnamentOptions = screenOrnamentCategories.flatMap(([, , options]) => options);
 const bgmDefaults = { mode: "none", assetId: null };
 const safeAreaDefaults = { top: 24, right: 16, bottom: 24, left: 16, messageWidth: 280 };
@@ -635,7 +628,7 @@ export default function TemplateVersions({ templateId, eventKind = "wedding", as
                   <option value="custom">직접 업로드</option>
                 </select></label>
                 {effects.screenEffect?.ornament==="custom"&&<AssetSelect label="직접 업로드 장식 (1개 반복)" assets={screenEffectAssets} value={effects.screenEffect.assetId||null} onChange={(assetId)=>setEffects((current)=>({...current,screenEffect:{...current.screenEffect,assetId}}))}/>}
-                {effects.screenEffect&&<label style={field}>움직임<select style={input} value={effects.screenEffect.motion||"fall"} onChange={(event)=>setEffects((current)=>({...current,screenEffect:{...current.screenEffect,motion:event.target.value}}))}><option value="fall">낙하</option><option value="flutter">흩날림</option><option value="sparkle">반짝임</option></select></label>}
+                {effects.screenEffect&&<label style={field}>움직임<select style={input} value={effects.screenEffect.motion||"fall"} onChange={(event)=>setEffects((current)=>({...current,screenEffect:{...current.screenEffect,motion:event.target.value}}))}>{SCREEN_EFFECT_MOTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}
                 {effects.screenEffect?.ornament==="custom"&&!effects.screenEffect.assetId&&<p style={{fontSize:12,color:"#ad514b",gridColumn:"1/-1"}}>화면 효과 Asset에서 투명 PNG/WebP 이미지를 먼저 등록하고 선택해 주세요.</p>}
                 {effects.screenEffect && <>
                   <NumberControl label="표시 개수" value={effects.screenEffect.count} min={1} max={24} onChange={(value) => setEffects((current) => ({ ...current, screenEffect: { ...current.screenEffect, count: value } }))} />

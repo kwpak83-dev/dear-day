@@ -1,3 +1,4 @@
+import { resolveInvitationScreenEffect } from "../../lib/screen-effect-catalog.mjs";
 import CoupleIntro from "./couple-intro";
 import LoveStory from "./love-story";
 import WeddingContacts from "./wedding-contacts";
@@ -124,12 +125,7 @@ export default function InvitationRenderer({ invitation, eventKind, eventTypeCon
   const templateBgmUrl = normalizedConfig.bgm?.mode === "asset" ? resolvedAssets?.[normalizedConfig.bgm.assetId] : null;
   const bgmMode = invitation.bgmMode || "background";
   const bgmUrl = bgmMode === "none" ? null : (bgmMode === "user" || bgmMode === "upload") ? (userBgmUrl || null) : templateBgmUrl;
-  const mode = invitation.screenEffectMode || (invitation.petalEffectEnabled === true ? "legacy-blossom" : "none");
-  const allowedOrnaments = new Set(["green", "autumn", "snow", "snowman", "rose", "cherry-petal-real", "palm-leaf", "lavender", "daisy", "heart", "color-confetti", "gold-silver-confetti", "balloon", "bubble", "coffee-bean", "popcorn"]);
-  const selectedOrnament = allowedOrnaments.has(invitation.userScreenEffectOrnament) ? invitation.userScreenEffectOrnament : "green";
-  const templateScreenEffect = normalizedConfig.effects?.screenEffect;
-  const defaultUserScreenEffect = { motion: "fall", count: 12, minSize: 18, maxSize: 24, minDuration: 20, maxDuration: 25, sway: 40, rotate: true, opacity: 0.8 };
-  const screenEffect = mode === "background" ? templateScreenEffect : mode === "user" ? { ...defaultUserScreenEffect, ...(templateScreenEffect || {}), ornament: selectedOrnament } : mode === "legacy-blossom" ? { ornament: "blossom", motion: "flutter", count: 10, minSize: 14, maxSize: 28, minDuration: 10, maxDuration: 18, sway: 35, rotate: true, opacity: 0.75 } : null;
+  const screenEffect = resolveInvitationScreenEffect(invitation, normalizedConfig.effects?.screenEffect);
   const effectConfig = { ...normalizedConfig, effects: { ...normalizedConfig.effects, screenEffect } };
   if (["coupleIntro","loveStory"].includes(previewSection)) return <Template presentation={presentation} eventKind="wedding" templateConfig={{...normalizedConfig,effects:{...normalizedConfig.effects,scrollReveal:"none"}}} templateAssets={resolvedAssets} sectionPreview={<div className="dd-wedding-after-message">{previewSection==="coupleIntro"?<CoupleIntro invitation={invitation}/>:<LoveStory invitation={invitation}/>}</div>} screenEffect={<TemplateScreenEffect config={effectConfig} assets={resolvedAssets}/>}/>;
   return <Template presentation={presentation} templateConfig={normalizedConfig} templateAssets={resolvedAssets} eventKind={eventKind || invitation.eventKind || "wedding"} placeActions={placeActions} weddingContacts={(eventKind || invitation.eventKind) === "wedding" ? null : <WeddingContacts invitation={invitation} eventTypeConfig={eventTypeConfig} />} bgmControl={bgmMode === "background" && normalizedConfig.bgm?.mode === "shared" ? <SharedTemplateBgm trackId={normalizedConfig.bgm.assetId} /> : <TemplateBgm src={bgmUrl} />} screenEffect={<TemplateScreenEffect config={effectConfig} assets={resolvedAssets} />} afterMessage={(eventKind || invitation.eventKind) === "wedding" ? <div className="dd-wedding-after-message">{afterMessage}<WeddingContacts invitation={invitation} eventTypeConfig={eventTypeConfig} /><CoupleIntro invitation={{ ...invitation, eventKind: "wedding" }} /><LoveStory invitation={{ ...invitation, eventKind: "wedding" }} /></div> : afterMessage}>{children}</Template>;
