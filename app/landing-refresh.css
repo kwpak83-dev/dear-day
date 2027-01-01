@@ -2080,11 +2080,19 @@
 }
 
 
+/* Keep both landing controls relative to the measured visible viewport edge. */
+.landing-v2 .dd-landing-fixed-edge{position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
+@media(max-width:800px){
+ .landing-v2{
+  /* If the visible edge already excludes part of the inset, count only the remainder. */
+  --dd-landing-bottom-inset:calc(var(--dd-landing-viewport-bottom,0px) + max(0px, env(safe-area-inset-bottom,0px) - max(0px, var(--dd-landing-viewport-bottom,0px))));
+ }
+}
 /* Shared floating quick actions: mobile styling is preserved, PC uses a bottom-right capsule. */
  .landing-v2 .dd-floating-quick{
   position:fixed;
   left:12px;right:12px;
-  bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  bottom:calc(12px + var(--dd-landing-bottom-inset,env(safe-area-inset-bottom,0px)));
   z-index:90;
   display:flex;
   align-items:center;
@@ -2304,7 +2312,7 @@
 .landing-v2 .dd-landing-top-button>span{font-size:19px;line-height:19px}
 .landing-v2 .dd-landing-top-button>small{font-size:8px;font-weight:700;letter-spacing:.03em}
 .landing-v2 .dd-landing-top-button:focus-visible{outline:2px solid #806b5e;outline-offset:3px}
-@media(max-width:800px){.landing-v2 .dd-landing-top-button{right:14px;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:30px;height:30px}.landing-v2 .dd-landing-top-button>span{font-size:14px;line-height:14px}.landing-v2 .dd-landing-top-button>small{font-size:6px}}
+@media(max-width:800px){.landing-v2 .dd-landing-top-button{right:14px;bottom:calc(76px + var(--dd-landing-bottom-inset,0px));width:30px;height:30px}.landing-v2 .dd-landing-top-button>span{font-size:14px;line-height:14px}.landing-v2 .dd-landing-top-button>small{font-size:6px}}
 
 /* Align homepage mobile header proportions with template collection (46px). */
 @media(max-width:800px){

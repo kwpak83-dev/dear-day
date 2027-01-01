@@ -88,6 +88,8 @@ function LaunchNotice({ blocked }) {
 }
 
 export default function Home() {
+  const landingRef = useRef(null);
+  const fixedEdgeRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [landingProgramStyle, setLandingProgramStyle] = useState("editorial");
   const heroButtonsRef = useRef(null);
@@ -96,6 +98,47 @@ export default function Home() {
   const [heroVariant, setHeroVariant] = useState("c");
   const [headlineFontReady, setHeadlineFontReady] = useState(false);
   const [eyebrowFontReady, setEyebrowFontReady] = useState(false);
+  useEffect(() => {
+    const landing = landingRef.current;
+    const fixedEdge = fixedEdgeRef.current;
+    const viewport = window.visualViewport;
+    const mobile = window.matchMedia("(max-width: 800px)");
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+      if (!mobile.matches) {
+        landing.style.removeProperty("--dd-landing-viewport-bottom");
+        return;
+      }
+      const fixedBottom = fixedEdge.getBoundingClientRect().bottom;
+      const visualBottom = viewport ? viewport.offsetTop + viewport.height : fixedBottom;
+      const difference = fixedBottom - visualBottom;
+      const adjustment = viewport?.scale === 1 && viewport.height > 0 && Number.isFinite(difference)
+        ? Math.round(difference)
+        : 0;
+      const value = `${adjustment}px`;
+      if (landing.style.getPropertyValue("--dd-landing-viewport-bottom") !== value) {
+        landing.style.setProperty("--dd-landing-viewport-bottom", value);
+      }
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    viewport?.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    schedule();
+    return () => {
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
+      window.cancelAnimationFrame(frame);
+      landing.style.removeProperty("--dd-landing-viewport-bottom");
+    };
+  }, []);
   useEffect(() => {
     let cancelled = false;
     const font = '500 10px "Montserrat"';
@@ -284,7 +327,8 @@ export default function Home() {
   const signOut = async () => { const supabase = getSupabaseBrowserClient(); if (supabase) await signOutByUser(supabase); setUser(null); setMenuOpen(false); };
   const comingSoon = () => { setNotice("준비 중인 기능이에요."); window.setTimeout(() => setNotice(""), 2200); };
 
-  return <main className="landing-v2">
+  return <main className="landing-v2" ref={landingRef}>
+    <span className="dd-landing-fixed-edge" ref={fixedEdgeRef} aria-hidden="true" />
     <DearDayDesktopHeader user={user} canManageAdmin={canManageAdmin} onLogin={()=>openLogin()} onSignOut={signOut} />
     <ReviewEventBanner placement="home" userId={user?.id} />
     <header className="landing-header">
