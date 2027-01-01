@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import ViewportDiagnostic from "./viewport-diagnostic";
 import { getSupabaseBrowserClient, sessionFetch, signOutByUser } from "../lib/supabase/browser";
 import { DEFAULT_AUTH_RETURN_PATH, getSafeAuthReturnPath } from "../lib/auth-return-url";
 import DearDayLogo from "../components/dearday-logo";
@@ -345,6 +346,7 @@ export default function Home() {
   const comingSoon = () => { setNotice("준비 중인 기능이에요."); window.setTimeout(() => setNotice(""), 2200); };
 
   return <main className="landing-v2" ref={landingRef}>
+    <ViewportDiagnostic />
     <span className="dd-landing-fixed-edge" ref={fixedEdgeRef} aria-hidden="true" />
     <DearDayDesktopHeader user={user} canManageAdmin={canManageAdmin} onLogin={()=>openLogin()} onSignOut={signOut} />
     <ReviewEventBanner placement="home" userId={user?.id} />
