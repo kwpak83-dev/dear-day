@@ -103,12 +103,18 @@ export default function Home() {
     const fixedEdge = fixedEdgeRef.current;
     const viewport = window.visualViewport;
     const mobile = window.matchMedia("(max-width: 800px)");
+    const userAgent = navigator.userAgent;
+    const isNaverBlogWebView = window.top === window
+      && /\bAndroid\b/i.test(userAgent)
+      && /\bwv\b/i.test(userAgent)
+      && /NAVER\(inapp;\s*blog\s*;/i.test(userAgent);
     let frame = 0;
 
     const update = () => {
       frame = 0;
       if (!mobile.matches) {
         landing.style.removeProperty("--dd-landing-viewport-bottom");
+        landing.removeAttribute("data-landing-bottom-aligned");
         return;
       }
       const fixedBottom = fixedEdge.getBoundingClientRect().bottom;
@@ -120,6 +126,16 @@ export default function Home() {
       const value = `${adjustment}px`;
       if (landing.style.getPropertyValue("--dd-landing-viewport-bottom") !== value) {
         landing.style.setProperty("--dd-landing-viewport-bottom", value);
+      }
+      if (isNaverBlogWebView) {
+        // Allow subpixel rounding between the DOM and integer layout measurements.
+        const bottomAligned = viewport?.scale === 1
+          && viewport.height > 0
+          && Math.abs(viewport.offsetTop) <= 1
+          && Math.abs(difference) <= 1
+          && Math.abs(fixedBottom - window.innerHeight) <= 1
+          && Math.abs(fixedBottom - document.documentElement.clientHeight) <= 1;
+        landing.toggleAttribute("data-landing-bottom-aligned", bottomAligned);
       }
     };
     const schedule = () => {
@@ -137,6 +153,7 @@ export default function Home() {
       window.removeEventListener("scroll", schedule);
       window.cancelAnimationFrame(frame);
       landing.style.removeProperty("--dd-landing-viewport-bottom");
+      landing.removeAttribute("data-landing-bottom-aligned");
     };
   }, []);
   useEffect(() => {

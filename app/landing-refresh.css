@@ -2088,6 +2088,10 @@
   --dd-landing-bottom-inset:calc(var(--dd-landing-viewport-bottom,0px) + max(0px, env(safe-area-inset-bottom,0px) - max(0px, var(--dd-landing-viewport-bottom,0px))));
  }
 }
+@media(max-width:800px) and (orientation:portrait){
+ /* The measured Naver Blog WebView already ends above its bottom toolbar. */
+ .landing-v2[data-landing-bottom-aligned]{--dd-landing-bottom-inset:0px}
+}
 /* Shared floating quick actions: mobile styling is preserved, PC uses a bottom-right capsule. */
  .landing-v2 .dd-floating-quick{
   position:fixed;
