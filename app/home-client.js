@@ -88,6 +88,9 @@ function LaunchNotice({ blocked }) {
 }
 
 export default function Home() {
+  const landingRef = useRef(null);
+  const fixedEdgeRef = useRef(null);
+  const viewportDebugRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [landingProgramStyle, setLandingProgramStyle] = useState("editorial");
   const heroButtonsRef = useRef(null);
@@ -96,6 +99,62 @@ export default function Home() {
   const [heroVariant, setHeroVariant] = useState("c");
   const [headlineFontReady, setHeadlineFontReady] = useState(false);
   const [eyebrowFontReady, setEyebrowFontReady] = useState(false);
+  useEffect(() => {
+    const landing = landingRef.current;
+    const fixedEdge = fixedEdgeRef.current;
+    const debug = viewportDebugRef.current;
+    const viewport = window.visualViewport;
+    const mobile = window.matchMedia("(max-width: 800px)");
+    const showDebug = new URLSearchParams(window.location.search).get("debugViewport") === "1";
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+      if (!mobile.matches) {
+        landing.style.removeProperty("--dd-landing-viewport-bottom");
+        debug.hidden = true;
+        return;
+      }
+      const fixedBottom = fixedEdge.getBoundingClientRect().bottom;
+      const visualBottom = viewport ? viewport.offsetTop + viewport.height : fixedBottom;
+      const difference = fixedBottom - visualBottom;
+      const adjustment = viewport?.scale === 1 && viewport.height > 0 && Number.isFinite(difference)
+        ? Math.round(difference)
+        : 0;
+      const value = `${adjustment}px`;
+      if (landing.style.getPropertyValue("--dd-landing-viewport-bottom") !== value) {
+        landing.style.setProperty("--dd-landing-viewport-bottom", value);
+      }
+      if (!showDebug) return;
+      const quick = landing.querySelector(".dd-floating-quick");
+      const top = landing.querySelector(".dd-landing-top-button");
+      const bottom = (element) => element ? Math.round(element.getBoundingClientRect().bottom) : "—";
+      debug.hidden = false;
+      debug.textContent = [
+        `innerHeight: ${window.innerHeight}  clientHeight: ${document.documentElement.clientHeight}`,
+        `visual height: ${viewport?.height.toFixed(1) ?? "—"}  offsetTop: ${viewport?.offsetTop.toFixed(1) ?? "—"}`,
+        `fixed bottom: ${Math.round(fixedBottom)}  visual bottom: ${Math.round(visualBottom)}`,
+        `safe area: ${getComputedStyle(fixedEdge).paddingBottom}  adjustment: ${value}`,
+        `quick bottom: ${bottom(quick)}  TOP bottom: ${bottom(top)}`,
+      ].join("\n");
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    viewport?.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    schedule();
+    return () => {
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
+      window.cancelAnimationFrame(frame);
+      landing.style.removeProperty("--dd-landing-viewport-bottom");
+    };
+  }, []);
   useEffect(() => {
     let cancelled = false;
     const font = '500 10px "Montserrat"';
@@ -284,7 +343,9 @@ export default function Home() {
   const signOut = async () => { const supabase = getSupabaseBrowserClient(); if (supabase) await signOutByUser(supabase); setUser(null); setMenuOpen(false); };
   const comingSoon = () => { setNotice("준비 중인 기능이에요."); window.setTimeout(() => setNotice(""), 2200); };
 
-  return <main className="landing-v2">
+  return <main className="landing-v2" ref={landingRef}>
+    <span className="dd-landing-fixed-edge" ref={fixedEdgeRef} aria-hidden="true" />
+    <pre className="dd-landing-viewport-debug" ref={viewportDebugRef} hidden />
     <DearDayDesktopHeader user={user} canManageAdmin={canManageAdmin} onLogin={()=>openLogin()} onSignOut={signOut} />
     <ReviewEventBanner placement="home" userId={user?.id} />
     <header className="landing-header">
