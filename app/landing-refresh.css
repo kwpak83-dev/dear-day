@@ -2082,7 +2082,6 @@
 
 /* Keep both landing controls relative to the measured visible viewport edge. */
 .landing-v2 .dd-landing-fixed-edge{position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
-.landing-v2 .dd-landing-viewport-debug{position:fixed;z-index:110;top:8px;left:8px;margin:0;padding:8px;background:#222;color:#fff;font:11px/1.4 monospace;pointer-events:none}
 @media(max-width:800px){
  .landing-v2{
   /* If the visible edge already excludes part of the inset, count only the remainder. */
