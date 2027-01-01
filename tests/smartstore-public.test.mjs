@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { registerHooks } from "node:module";
 import { smartstoreAllowed } from "../lib/smartstore/audience.js";
 import { grantObservedOrders } from "../lib/smartstore/orders.js";
 import { recipientKeys } from "../lib/smartstore/recipient.js";
 import { reviewAudience } from "../lib/smartstore/reviews.js";
+
+// Next's server bootstrap installs this before loading its request stores.
+globalThis.AsyncLocalStorage ??= AsyncLocalStorage;
 
 // Resolve the same extensionless imports as Next, scoped to these route modules.
 const hooks = registerHooks({resolve(specifier, context, next) {
@@ -46,7 +50,8 @@ function fixture(t, access={user_id:member,signup_enabled:false}) {
   calls.identity={recipient_key:"a".repeat(64),phone_key:"b".repeat(64),profile_set_at:new Date().toISOString(),observed_at:new Date().toISOString()};
   t.mock.method(globalThis,"fetch",async(input,init)=>{
     const req=new Request(input,init), url=new URL(req.url), path=url.pathname;
-    calls.push({path,body:req.body && req.headers.get("content-type")?.includes("application/json") ? await req.json():null,query:url.searchParams});
+    const body=req.body && req.headers.get("content-type")?.includes("application/json") ? await req.json():null;
+    calls.push({path,method:req.method,body,query:url.searchParams});
     const json=data=>Response.json(data);
     if(url.hostname==="nid.naver.com")return path.endsWith("/revoke") ? new Response(null,{status:200}) : json({access_token:"fixture"});
     if(url.hostname==="openapi.naver.com")return json(path.endsWith("agreement")?
@@ -54,10 +59,18 @@ function fixture(t, access={user_id:member,signup_enabled:false}) {
     assert.equal(url.origin,process.env.NEXT_PUBLIC_SUPABASE_URL);
     const user={id:member,user_metadata:{mobile_manually_updated:true,mobile:"01000000002"}};
     if(path==="/rest/v1/rpc/naver_login_access")return access ? json(access) : Response.json({message:"offline"},{status:503});
-    if(path==="/rest/v1/rpc/confirm_account_withdrawal")return calls.withdrawalError
-      ? Response.json({code:"55P03",message:"fixture lock conflict"},{status:409})
-      : json(calls.withdrawalTarget ?? null);
+    if(path==="/rest/v1/rpc/confirm_account_withdrawal"){
+      if(calls.withdrawalError)return Response.json({code:"55P03",message:"fixture lock conflict"},{status:409});
+      if(calls.withdrawalTarget)calls.withdrawalStatusKey=body.p_status;
+      return json(calls.withdrawalTarget ?? null);
+    }
+    if(path==="/rest/v1/account_withdrawals" && calls.withdrawalTarget){
+      if(req.method==="GET")return json([{user_id:calls.withdrawalTarget,status_key:calls.withdrawalStatusKey}]);
+      if(req.method==="PATCH" && url.searchParams.get("select")==="user_id")return json([{user_id:calls.withdrawalTarget}]);
+    }
     if(path==="/rest/v1/account_withdrawals")return json([]);
+    if(calls.withdrawalTarget && ["/rest/v1/events","/rest/v1/account_withdrawal_files"].includes(path))return json([]);
+    if(calls.withdrawalTarget && path==="/rest/v1/rpc/prepare_account_withdrawal_auth_delete")return json(true);
     if(path==="/rest/v1/rpc/naver_signup_duplicate")return json(Boolean(calls.duplicate));
     if(path==="/rest/v1/smartstore_recipient_identities")return json(calls.identity?[calls.identity]:[]);
     if(path==="/rest/v1/rpc/smartstore_record_recipient")calls.identity={recipient_key:calls.at(-1).body.p_key,phone_key:calls.at(-1).body.p_phone_key,observed_at:new Date().toISOString(),profile_set_at:new Date().toISOString()};
@@ -195,26 +208,85 @@ test("withdrawal OAuth stays separate from account creation and revokes only aft
   const calls=fixture(t);
   process.env.ACCOUNT_WITHDRAWAL_ENABLED="true";
   process.env.CRON_SECRET="fixture";
-  const callbackRequest = (query, cookie="wd.fixture") => {
-    const req=new Request("http://localhost/api/auth/naver/callback?"+query);
-    req.cookies={get:key=>key==="dear-day-withdrawal-state"?{value:cookie}:undefined};
-    return req;
+  delete process.env.DEARDAY_SUPER_ADMIN_IDS;
+
+  const { NextRequest } = await import("next/server.js");
+  const { AppRouteRouteModule } = await import("next/dist/server/route-modules/app-route/module.js");
+  const pathname = "/api/auth/naver/callback";
+  const route = new AppRouteRouteModule({
+    userland: () => callback,
+    definition: { kind: "APP_ROUTE", page: pathname + "/route", pathname, bundlePath: "app" + pathname + "/route", filename: "" },
+    distDir: ".next",
+    relativeProjectDir: "",
+    resolvedPagePath: "app" + pathname + "/route.js",
+  });
+  const runCallback = async (query, cookie = "wd.fixture") => {
+    const closeHandlers = [];
+    const pending = [];
+    const taskErrors = [];
+    const response = await route.handle(new NextRequest("http://localhost" + pathname + "?" + query, {
+      headers: { Cookie: "dear-day-withdrawal-state=" + cookie },
+    }), {
+      renderOpts: {
+        supportsDynamicResponse: true,
+        experimental: {},
+        onClose: handler => closeHandlers.push(handler),
+        waitUntil: promise => pending.push(promise),
+        onAfterTaskError: error => taskErrors.push(error),
+      },
+      sharedContext: { buildId: "fixture" },
+      previewProps: {},
+    });
+    // The server closes the response before draining Next's registered work.
+    return {
+      response,
+      scheduled: pending.length,
+      finish: async () => {
+        for (const close of closeHandlers) close();
+        await Promise.all(pending);
+        assert.deepEqual(taskErrors, []);
+      },
+    };
   };
-  assert.match((await callback.GET(callbackRequest("error=access_denied&state=wd.fixture"))).headers.get("location"),/not-confirmed/);
-  assert.match((await callback.GET(callbackRequest("code=fixture&state=wd.fixture","wd.other"))).headers.get("location"),/not-confirmed/);
-  assert.equal(calls.length,0);
-  assert.match((await callback.GET(callbackRequest("code=fixture&state=wd.fixture"))).headers.get("location"),/not-confirmed/);
-  assert.equal(calls.some(c=>c.path.endsWith("/revoke")),false);
-  calls.withdrawalError=true;
-  assert.match((await callback.GET(callbackRequest("code=fixture&state=wd.fixture"))).headers.get("location"),/withdrawal=retry/);
-  assert.equal(calls.some(c=>c.path.endsWith("/revoke")),false);
-  calls.withdrawalError=false;
-  calls.withdrawalTarget=member;
-  const accepted=await callback.GET(callbackRequest("code=fixture&state=wd.fixture"));
-  assert.match(accepted.headers.get("location"),/processing/);
-  assert.match(accepted.headers.get("set-cookie"),/dear-day-withdrawal-status=/);
-  assert.equal(calls.filter(c=>c.path.endsWith("/revoke")).length,1);
-  assert.equal(calls.some(c=>c.path.includes("naver_login_access")||c.path.startsWith("/auth/")),false);
+  const code = "code=fixture&state=wd.fixture";
+  const cleanupLookups = () => calls.filter(c => c.method === "GET" && c.path === "/rest/v1/account_withdrawals");
+  const rejectsWithoutCleanup = async (query, expected, cookie) => {
+    const result = await runCallback(query, cookie);
+    assert.equal(result.response.status, 307);
+    assert.match(result.response.headers.get("location"), expected);
+    assert.equal(result.scheduled, 0);
+    await result.finish();
+    assert.equal(calls.some(c => c.path.endsWith("/revoke")), false);
+    assert.equal(cleanupLookups().length, 0);
+    assert.equal(calls.some(c => c.path.startsWith("/auth/")), false);
+  };
+  await rejectsWithoutCleanup("error=access_denied&state=wd.fixture", /not-confirmed/);
+  await rejectsWithoutCleanup(code, /not-confirmed/, "wd.other");
+  assert.equal(calls.length, 0);
+  await rejectsWithoutCleanup(code, /not-confirmed/);
+  calls.withdrawalError = true;
+  await rejectsWithoutCleanup(code, /withdrawal=retry/);
+  calls.withdrawalError = false;
+  calls.withdrawalTarget = member;
+
+  const accepted = await runCallback(code);
+  assert.equal(accepted.response.status, 307);
+  assert.match(accepted.response.headers.get("location"), /\/withdrawal\/accepted$/);
+  assert.match(accepted.response.headers.get("set-cookie"), /dear-day-withdrawal-status=/);
+  assert.equal(calls.filter(c => c.path.endsWith("/revoke")).length, 1);
+  assert.equal(calls.some(c => c.path.includes("naver_login_access") || c.path.startsWith("/auth/")), false);
+  assert.equal(accepted.scheduled, 1);
+  assert.equal(cleanupLookups().length, 0);
+  await accepted.finish();
+
+  const [lookup] = cleanupLookups();
+  assert.equal(cleanupLookups().length, 1);
+  assert.equal(lookup.query.get("user_id"), "eq." + member);
+  assert.deepEqual(calls.filter(c => c.path.startsWith("/auth/")).map(c => [c.method, c.path]), [
+    ["DELETE", "/auth/v1/admin/users/" + member],
+  ]);
+  assert.equal(calls.filter(c => c.method === "PATCH" && c.path === "/rest/v1/account_withdrawals" && c.body?.completed_at).length, 1);
+  assert.equal(calls.some(c => c.path.includes("naver_login_access")), false);
 });
 
 test("public OAuth records the Naver profile, never the manually edited contact",async t=>{
