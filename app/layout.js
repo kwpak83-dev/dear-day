@@ -5,7 +5,6 @@ import DeveloperToolGuard from "../components/developer-tool-guard";
 import LoginRecovery from "../components/login-recovery";
 import SmartstoreLoginSync from "../components/smartstore-login-sync";
 import AnalyticsCollector from "../components/analytics-collector";
-import PhoneDiagnostics from "../components/phone-diagnostics";
 
 const alexBrush = Alex_Brush({
   weight: "400",
@@ -36,7 +35,6 @@ export default function RootLayout({ children }) {
       <body>
         <LoginRecovery />
         <AnalyticsCollector />
-        {process.env.NEXT_PUBLIC_DEARDAY_PHONE_DIAGNOSTICS === "true" && <PhoneDiagnostics />}
         {children}
         {process.env.SMARTSTORE_SYNC_ENABLED === "true" && <SmartstoreLoginSync />}
         {process.env.VERCEL_ENV === "production" && <DeveloperToolGuard />}
