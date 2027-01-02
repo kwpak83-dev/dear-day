@@ -48,17 +48,11 @@ export async function GET(request) {
   const state = searchParams.get("state");
   const withdrawal = state?.startsWith("wd.");
   const expectedState = request.cookies.get(withdrawal ? withdrawalStateCookie : "dear-day-naver-state")?.value;
-  const diagnosticCookie = "dear-day-naver-diagnostic";
-  const diagnose = !withdrawal && hasDiagnosticAccess(request) &&
-    request.cookies.get(diagnosticCookie)?.value === "1";
-  function finishDiagnostic(response) {
-    if (diagnose) response.cookies.set(diagnosticCookie, "", { path: "/api/auth/naver/callback", maxAge: 0 });
-    return response;
-  }
+  const diagnose = !withdrawal && hasDiagnosticAccess(request);
   const failed = reason => {
     if (withdrawal) return withdrawalRedirect(request, "not-confirmed");
     if (diagnose) console.info("[phone-diagnostic] naver failure", reason);
-    return finishDiagnostic(failure(request, reason));
+    return failure(request, reason);
   };
   if (withdrawal && !withdrawalEnabled()) return failed("disabled");
   const returnPath = getSafeAuthReturnPath(request.cookies.get("dear-day-naver-return")?.value);
@@ -67,7 +61,17 @@ export async function GET(request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!code || !state || state !== expectedState || !clientId || !clientSecret || !supabaseUrl || !serviceRoleKey) return failed("config-or-state");
+  const missingServerConfig = !clientId || !clientSecret || !supabaseUrl || !serviceRoleKey;
+  if (!code || !state || state !== expectedState || missingServerConfig) {
+    if (diagnose) console.info("[phone-diagnostic] naver callback prerequisites", JSON.stringify({
+      codeMissing: !code,
+      stateCookieMissing: !expectedState,
+      stateParameterMissing: !state,
+      stateMismatch: Boolean(state && expectedState && state !== expectedState),
+      serverConfigMissing: missingServerConfig,
+    }));
+    return failed("config-or-state");
+  }
 
   const tokenUrl = new URL(NAVER_TOKEN_URL);
   tokenUrl.searchParams.set("grant_type", "authorization_code");
@@ -106,7 +110,7 @@ export async function GET(request) {
     const closed = NextResponse.redirect(new URL(path, request.url));
     closed.cookies.delete("dear-day-naver-state");
     closed.cookies.delete("dear-day-naver-return");
-    return finishDiagnostic(closed);
+    return closed;
   }
   if (access.withdrawing) return signupNotice("/my-profile?withdrawal=processing");
   if (!userId && access.signup_enabled !== true) return signupNotice("/signup/closed");
@@ -185,5 +189,5 @@ export async function GET(request) {
   response.cookies.set("dear-day-naver-state", "", { maxAge: 0, path: "/" });
   response.cookies.set("dear-day-naver-return", "", { maxAge: 0, path: "/" });
   if (diagnose) console.info("[phone-diagnostic] naver session handoff");
-  return finishDiagnostic(response);
+  return response;
 }

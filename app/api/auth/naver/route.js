@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSafeAuthReturnPath } from "../../../../lib/auth-return-url";
-import { hasDiagnosticAccess } from "../../../../lib/phone-diagnostics-access.js";
 
 const NAVER_AUTHORIZE_URL = "https://nid.naver.com/oauth2.0/authorize";
 
@@ -39,15 +38,5 @@ export async function GET(request) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
   });
-  if (process.env.DEARDAY_PHONE_DIAGNOSTICS === "true") {
-    const enabled = new URL(request.url).searchParams.get("phone-diagnostics") === "1" && hasDiagnosticAccess(request);
-    response.cookies.set("dear-day-naver-diagnostic", enabled ? "1" : "", {
-      httpOnly: true,
-      maxAge: enabled ? 600 : 0,
-      path: "/api/auth/naver/callback",
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-    });
-  }
   return response;
 }

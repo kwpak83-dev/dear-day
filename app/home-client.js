@@ -339,9 +339,7 @@ export default function Home() {
   const chooseLogin = () => {
     const returnPath = getSafeAuthReturnPath(authReturnPath);
     setAuthLoading("naver");
-    const diagnostic = process.env.NEXT_PUBLIC_DEARDAY_PHONE_DIAGNOSTICS === "true" &&
-      new URLSearchParams(window.location.search).get("phone-diagnostics") === "1";
-    window.location.assign(`/api/auth/naver?returnUrl=${encodeURIComponent(returnPath)}${diagnostic ? "&phone-diagnostics=1" : ""}`);
+    window.location.assign(`/api/auth/naver?returnUrl=${encodeURIComponent(returnPath)}`);
   };
   const signOut = async () => { const supabase = getSupabaseBrowserClient(); if (supabase) await signOutByUser(supabase); setUser(null); setMenuOpen(false); };
   const comingSoon = () => { setNotice("준비 중인 기능이에요."); window.setTimeout(() => setNotice(""), 2200); };

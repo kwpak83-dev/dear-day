@@ -2,6 +2,7 @@ import { smartstoreAllowed, publicSmartstore } from "../../../../lib/smartstore/
 import { createClient } from "@supabase/supabase-js";
 import { productUrl } from "../../../../lib/smartstore/product-url";
 import { selectPurchaseProduct } from "../../../../lib/smartstore/product-mapping.js";
+import { hasDiagnosticAccess } from "../../../../lib/phone-diagnostics-access.js";
 
 function response(status, body = {}) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -51,5 +52,18 @@ async function purchase(request, record) {
   return url ? response(200, { url, syncEnabled: catalog, ticket }) : response(404);
 }
 
-export const GET = request => purchase(request, false);
-export const POST = request => purchase(request, true);
+async function reportPurchase(request, record) {
+  if (!hasDiagnosticAccess(request)) return purchase(request, record);
+  const method = record ? "POST" : "GET";
+  try {
+    const result = await purchase(request, record);
+    console.info("[phone-diagnostic] purchase server", JSON.stringify({ method, status: result.status }));
+    return result;
+  } catch (error) {
+    console.info("[phone-diagnostic] purchase server", JSON.stringify({ method, result: "exception" }));
+    throw error;
+  }
+}
+
+export const GET = request => reportPurchase(request, false);
+export const POST = request => reportPurchase(request, true);
