@@ -5,6 +5,7 @@ import { getSafeAuthReturnPath } from "../../../../../lib/auth-return-url";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../../../../../lib/consent";
 import { recordNaverRecipient, normalizeRecipient, recipientKeys } from "../../../../../lib/smartstore/recipient";
 import { finishNaverWithdrawal, withdrawalEnabled, withdrawalRedirect, withdrawalStateCookie } from "../../../../../lib/account-withdrawal";
+import { hasDiagnosticAccess } from "../../../../../lib/phone-diagnostics-access.js";
 
 export const maxDuration = 60;
 
@@ -47,7 +48,18 @@ export async function GET(request) {
   const state = searchParams.get("state");
   const withdrawal = state?.startsWith("wd.");
   const expectedState = request.cookies.get(withdrawal ? withdrawalStateCookie : "dear-day-naver-state")?.value;
-  const failed = reason => withdrawal ? withdrawalRedirect(request, "not-confirmed") : failure(request, reason);
+  const diagnosticCookie = "dear-day-naver-diagnostic";
+  const diagnose = !withdrawal && hasDiagnosticAccess(request) &&
+    request.cookies.get(diagnosticCookie)?.value === "1";
+  function finishDiagnostic(response) {
+    if (diagnose) response.cookies.set(diagnosticCookie, "", { path: "/api/auth/naver/callback", maxAge: 0 });
+    return response;
+  }
+  const failed = reason => {
+    if (withdrawal) return withdrawalRedirect(request, "not-confirmed");
+    if (diagnose) console.info("[phone-diagnostic] naver failure", reason);
+    return finishDiagnostic(failure(request, reason));
+  };
   if (withdrawal && !withdrawalEnabled()) return failed("disabled");
   const returnPath = getSafeAuthReturnPath(request.cookies.get("dear-day-naver-return")?.value);
   const clientId = process.env.NAVER_CLIENT_ID;
@@ -79,13 +91,22 @@ export async function GET(request) {
   if (withdrawal) return finishNaverWithdrawal(request, supabase, state, naverId, token.access_token);
   const email = "naver-" + naverId + "@accounts.dear-day.com";
   const { data: access, error: accessError } = await supabase.rpc("naver_login_access", { p_email: email });
-  if (accessError || !access || !Object.hasOwn(access, "user_id")) return failure(request, "login-access");
+  if (accessError || !access || !Object.hasOwn(access, "user_id")) return failed("login-access");
   let userId = access.user_id;
+  if (diagnose) {
+    const superusers = (process.env.DEARDAY_SUPER_ADMIN_IDS || "").split(",").map(id => id.trim()).filter(Boolean);
+    console.info("[phone-diagnostic] naver profile", JSON.stringify({
+      matchedExisting: Boolean(userId),
+      superuserMatch: superusers.length ? Boolean(userId && superusers.includes(userId)) : null,
+      signupEnabled: access.signup_enabled === true,
+      withdrawing: access.withdrawing === true,
+    }));
+  }
   function signupNotice(path) {
     const closed = NextResponse.redirect(new URL(path, request.url));
     closed.cookies.delete("dear-day-naver-state");
     closed.cookies.delete("dear-day-naver-return");
-    return closed;
+    return finishDiagnostic(closed);
   }
   if (access.withdrawing) return signupNotice("/my-profile?withdrawal=processing");
   if (!userId && access.signup_enabled !== true) return signupNotice("/signup/closed");
@@ -110,7 +131,7 @@ export async function GET(request) {
     metadata.mobile = pair[1];
     let key;
     try { key = recipientKeys(...pair).recipientKey; }
-    catch { return failure(request, "signup-config"); }
+    catch { return failed("signup-config"); }
     const duplicate = async () => {
       const { data, error } = await supabase.rpc("naver_signup_duplicate", {
         p_name: pair[0], p_mobile: pair[1], p_key: key,
@@ -118,13 +139,13 @@ export async function GET(request) {
       return error || typeof data !== "boolean" ? null : data;
     };
     const exists = await duplicate();
-    if (exists === null) return failure(request, "signup-check");
+    if (exists === null) return failed("signup-check");
     if (exists) return signupNotice("/signup/duplicate");
     const created = await supabase.auth.admin.createUser({ email, email_confirm: true, user_metadata: metadata });
     if (created.error || !created.data?.user?.id) {
       // Auth can mask a trigger exception as a generic database error.
       if (await duplicate()) return signupNotice("/signup/duplicate");
-      return failure(request, "account-create");
+      return failed("account-create");
     }
     userId = created.data.user.id;
   }
@@ -132,11 +153,11 @@ export async function GET(request) {
   const verifiedConsentDates = await getNaverConsentDates(token.access_token, clientId);
   const origin = new URL(request.url).origin;
   const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo: origin + returnPath } });
-  if (linkError || !linkData?.properties?.action_link || linkData.user?.id !== userId) return failure(request, "session-link");
+  if (linkError || !linkData?.properties?.action_link || linkData.user?.id !== userId) return failed("session-link");
   const { error: updateError } = await supabase.auth.admin.updateUserById(linkData.user.id, {
     user_metadata: { ...linkData.user.user_metadata, ...metadata, ...(linkData.user.user_metadata?.mobile_manually_updated ? { mobile: linkData.user.user_metadata.mobile, mobile_manually_updated: true } : {}) },
   });
-  if (updateError) return failure(request, "profile-sync");
+  if (updateError) return failed("profile-sync");
 
   if (process.env.SMARTSTORE_IDENTITY_ENABLED === "true" &&
       smartstoreAllowed(linkData.user.id)) {
@@ -163,5 +184,6 @@ export async function GET(request) {
   const response = NextResponse.redirect(linkData.properties.action_link);
   response.cookies.set("dear-day-naver-state", "", { maxAge: 0, path: "/" });
   response.cookies.set("dear-day-naver-return", "", { maxAge: 0, path: "/" });
-  return response;
+  if (diagnose) console.info("[phone-diagnostic] naver session handoff");
+  return finishDiagnostic(response);
 }
