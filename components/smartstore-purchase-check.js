@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { manuallyRefreshSmartstoreOrders, smartstorePurchaseSnapshot } from "../lib/smartstore-config";
+import { hasBrowserPurchaseReturn, manuallyRefreshSmartstoreOrders, smartstorePurchaseSnapshot } from "../lib/smartstore-config";
 import { PURCHASE_SUPPORT_THRESHOLD } from "../lib/smartstore/purchase-policy";
 
-export default function SmartstorePurchaseCheck() {
+export default function SmartstorePurchaseCheck({ returnOnly = false }) {
   const [{data, status}, setPurchase] = useState(smartstorePurchaseSnapshot);
   const [now, setNow] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,8 @@ export default function SmartstorePurchaseCheck() {
   const seconds = Math.max(0, Math.ceil((retryAt - now) / 1000));
   const support = !opening && !automatic && (held || attempts >= PURCHASE_SUPPORT_THRESHOLD ||
     (data?.purchaseReturned && hasTicket && now >= expiresAt));
-  if (confirmed || (!opening && displayExpired) ||
+  if ((returnOnly && (!now || !hasBrowserPurchaseReturn(data?.purchaseTicket))) ||
+      confirmed || (!opening && displayExpired) ||
       (!data?.purchaseReturned && !opening && !automatic)) return null;
 
   async function check() {
@@ -70,7 +71,9 @@ export default function SmartstorePurchaseCheck() {
     : status === "session_expired" ? "다시 로그인한 뒤 구매내역을 확인해 주세요."
     : "구매 내역이 아직 확인되지 않았어요.";
 
-  return <div style={{color:"#574438",background:"#f4f0eb",padding:"10px 12px",borderRadius:8,marginBottom:10}}>
+  return <div style={{color:"#574438",background:"#f4f0eb",padding:"10px 12px",borderRadius:8,marginBottom:10,
+    ...(returnOnly && { position:"fixed", top:70, right:12, width:"min(360px, calc(100vw - 24px))", zIndex:1000,
+      boxSizing:"border-box", border:"1px solid #d8cfc5" })}}>
     <p role="status">{message}</p>
     {manualAvailable && <>
       <p>결제 완료 후 30초 정도 기다려도 이용권이 반영되지 않으면 아래 버튼을 눌러 주세요.</p>

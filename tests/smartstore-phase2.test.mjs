@@ -824,6 +824,7 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
   const source = fs.readFileSync(new URL("../lib/smartstore-config.js", import.meta.url),"utf8")
     .replace(/^import .+;\r?\n/gm,"").replaceAll("export ","");
   const policy = fs.readFileSync(new URL("../lib/smartstore/purchase-policy.js", import.meta.url),"utf8").replaceAll("export ","");
+  const productUrl = fs.readFileSync(new URL("../lib/smartstore/product-url.js", import.meta.url),"utf8").replaceAll("export ","");
   const target = "https://smartstore.naver.com/mock/products/300";
   try {
     for (const width of [1366,390]) {
@@ -861,7 +862,7 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
       await page.goto("http://fixture.local/");
       await page.exposeFunction("recordSave",()=>events.push("save"));
       await page.addScriptTag({content:
-        'const sessionFetch=fetch;function getSupabaseBrowserClient(){return {auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}}};'+policy+source+
+        'const sessionFetch=fetch;function getSupabaseBrowserClient(){return {auth:{getSession:async()=>({data:{session:{access_token:"fixture"}}})}}};'+policy+productUrl+source+
         '; window.saveSucceeds=false; window.refreshCount=0; window.purchaseState=""; window.addEventListener("dearday:smartstore-refresh",()=>refreshCount++);'+
         'window.addEventListener("dearday:smartstore-purchase",e=>purchaseState=e.detail);'+
         'document.querySelector("button").onclick=()=>openSmartstorePurchase({save:async()=>{await recordSave();return window.saveSucceeds;}});'
@@ -936,6 +937,114 @@ test("PC and mobile Chromium: save before navigation, preserve input, refresh on
 });
 
 const esbuildDir = process.env.TEST_ESBUILD_DIR;
+test("purchase falls back only after a failed new tab and reuses checkout on return", {
+  skip: !chrome || !fs.existsSync(chrome), timeout: 45000,
+}, async () => {
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({ executablePath: chrome, headless: true, timeout: 15000 });
+  const scripts = ["smartstore/purchase-policy.js", "smartstore/product-url.js", "smartstore-config.js"]
+    .map(file => fs.readFileSync(new URL("../lib/" + file, import.meta.url), "utf8")
+      .replace(/^import .+;\r?\n/gm, "").replaceAll("export ", "")).join("\n");
+  const origin = "http://fixture.local";
+  const target = "https://smartstore.naver.com/mock/products/300";
+  const ticket = "fixture-ticket";
+  const slug = "invite-saved";
+  try {
+    for (const scenario of ["blocked", "replace-failed", "closed", "denied", "naver-android"]) {
+      const editor = scenario === "replace-failed" || scenario === "naver-android";
+      const context = await browser.newContext({
+        ...(scenario === "naver-android" && { userAgent: "Android 17 NAVER(inapp; search; 100; 15.0)" }),
+      });
+      const purchases = [];
+      const lookups = [];
+      let returned = false;
+      await context.route("**/*", route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.href === target) return route.fulfill({ body: "isolated checkout" });
+        if (url.pathname === "/api/smartstore/purchase") {
+          purchases.push(request.method());
+          return route.fulfill({ status: scenario === "denied" ? 403 : 200,
+            json: { url: target, syncEnabled: true, ticket } });
+        }
+        if (url.pathname === "/api/smartstore/orders") {
+          if (request.method() === "POST") {
+            const entry = request.postDataJSON();
+            assert.equal(entry.ticket, ticket);
+            lookups.push(entry.mode);
+            returned = true;
+          }
+          return route.fulfill({ json: { enabled: true, purchaseTicket: ticket, purchaseReturned: returned,
+            purchaseAutomaticDone: returned, purchaseExpiresAt: Date.now() + 1800000,
+            purchaseRetryAfterMs: 0, sync: { status: "checked" } } });
+        }
+        if (url.origin !== origin) return route.abort();
+        return route.fulfill({ contentType: "text/html; charset=utf-8", body: '<input value="draft"><button>Buy</button>' });
+      });
+      const page = await context.newPage();
+      await page.addInitScript({ content: `
+        if (location.origin === ${JSON.stringify(origin)}) {
+          const scenario = ${JSON.stringify(scenario)};
+          const sessionFetch = fetch;
+          function getSupabaseBrowserClient() { return {auth:{getSession:async()=>({data:{session:{access_token:"fixture",user:{id:"fixture-user"}}}})}} }
+          window.openedUrls = [];
+          window.open = url => {
+            openedUrls.push(url);
+            if (scenario === "replace-failed" || scenario === "closed") {
+              return {closed:scenario === "closed",close(){this.closed=true;},location:{replace(){throw Error("mock blocked navigation");}}};
+            }
+            return null;
+          };
+          ${scripts}
+          window.resumePurchase = checkSmartstoreOnVisit;
+          window.manualPurchase = manuallyRefreshSmartstoreOrders;
+          window.purchaseSnapshot = smartstorePurchaseSnapshot;
+          document.addEventListener("DOMContentLoaded", () => {
+            const input = document.querySelector("input");
+            input.value = sessionStorage.getItem("saved-fixture-draft") || input.value;
+            document.querySelector("button").onclick = () => openSmartstorePurchase({
+              ${editor ? `save: async () => { sessionStorage.setItem("saved-fixture-draft",input.value); return "${slug}"; },` : ""}
+            });
+            if (hasBrowserPurchaseReturn()) void checkSmartstoreOnVisit();
+          });
+        }` });
+      page.on("dialog", dialog => dialog.accept());
+      await page.goto(origin + (editor ? "/create?resume=draft" : "/templates/fixture"));
+      await page.locator("input").fill("edited draft");
+      await page.getByRole("button", { name: "Buy", exact: true }).click();
+      await page.getByRole("button", { name: "N 이용권 구매하기" }).click();
+      if (scenario === "denied") {
+        await page.locator("#dd-purchase").waitFor({ state: "detached" });
+        assert.deepEqual(purchases, ["GET"]);
+        assert.equal(page.url(), origin + "/templates/fixture");
+        await context.close();
+        continue;
+      }
+      if (scenario === "naver-android") {
+        assert.deepEqual(await page.evaluate(() => window.openedUrls), []);
+        await page.getByRole("button", { name: "스마트스토어 열기", exact: true }).click();
+        assert.deepEqual(await page.evaluate(() => window.openedUrls), [target]);
+      } else {
+        assert.deepEqual(await page.evaluate(() => window.openedUrls), ["about:blank"]);
+      }
+      await Promise.all([page.waitForURL(target), page.getByRole("button", { name: "현재 탭에서 열기" }).click()]);
+      assert.deepEqual(purchases, ["GET", "POST"]);
+      await page.goBack();
+      if (editor) {
+        assert.equal(page.url(), origin + "/create?slug=" + slug);
+        assert.equal(await page.locator("input").inputValue(), "edited draft");
+      } else {
+        assert.equal(page.url(), origin + "/templates/fixture");
+      }
+      await page.waitForFunction(() => window.purchaseSnapshot?.().data?.purchaseReturned);
+      await page.evaluate(() => window.manualPurchase("fixture-ticket"));
+      assert.deepEqual(lookups, ["automatic", "manual"]);
+      assert.deepEqual(purchases, ["GET", "POST"]);
+      await context.close();
+    }
+  } finally { await browser.close(); }
+});
+
 test("customer purchase controls share countdown, support and paid states across profile and editor", {
   skip: !chrome || !esbuildDir, timeout: 30000,
 }, async () => {
