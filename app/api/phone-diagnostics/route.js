@@ -15,7 +15,7 @@ const purchaseEvents = {
   session: ["present", "error", "absent", "exception"],
   "same-session-user": [true, false],
   "tab-opener": ["exception"],
-  "tab-navigation": ["replace-returned", "tab-already-closed", "exception"],
+  "tab-navigation": ["replace-returned", "assign-returned", "tab-already-closed", "exception"],
   "recipient-login-required": ["GET", "POST"],
   GET: ["exception"],
   POST: ["exception"],
