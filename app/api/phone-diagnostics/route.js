@@ -20,6 +20,7 @@ const purchaseEvents = {
   GET: ["exception"],
   POST: ["exception"],
   "save-draft": ["failed"],
+  "editor-return": ["saved", "restored", "automatic-started", "automatic-response", "automatic-unavailable"],
 };
 
 export function GET(request) {

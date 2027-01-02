@@ -17,7 +17,7 @@ const isPastEventStart = (date, time) => {
 };
 
 import { isEventReadOnly } from "../../lib/invitation-retention";
-import { openSmartstorePurchase } from "../../lib/smartstore-config";
+import { hasEditorPurchaseReturn, openSmartstorePurchase, smartstorePurchaseSnapshot } from "../../lib/smartstore-config";
 import CreditBalance from "../../components/credit-balance";
 import { HERO_FONTS } from "../../lib/hero-fonts";
 import HeroWordingFontPicker from "./hero-wording-font-picker";
@@ -1696,6 +1696,30 @@ export default function CreateInvitation() {
     }
   };
   const purchaseSaving = useRef(false);
+  useEffect(() => {
+    let shownTicket;
+    let frame;
+    const showPurchaseReturn = () => {
+      const { data, status } = smartstorePurchaseSnapshot();
+      const ticket = data?.purchaseTicket;
+      if (!ticket || ticket === shownTicket || !hasEditorPurchaseReturn(ticket) ||
+          (!data.purchaseReturned && status !== "checking")) return;
+      shownTicket = ticket;
+      setPublishConfirmOpen(false);
+      setFlowNotice("");
+      frame = window.requestAnimationFrame(() => {
+        document.getElementById("my-credits")?.scrollIntoView({ block: "nearest" });
+      });
+    };
+    window.addEventListener("dearday:smartstore-purchase", showPurchaseReturn);
+    window.addEventListener("dearday:smartstore-refresh", showPurchaseReturn);
+    showPurchaseReturn();
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("dearday:smartstore-purchase", showPurchaseReturn);
+      window.removeEventListener("dearday:smartstore-refresh", showPurchaseReturn);
+    };
+  }, []);
   const purchaseFromEditor = async () => {
     if (purchaseSaving.current) return;
     purchaseSaving.current = true;
